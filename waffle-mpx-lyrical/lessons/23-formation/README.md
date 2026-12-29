@@ -60,6 +60,7 @@ ROBOTS="waffle1 waffle2 waffle3" bash ~/23-formation/pi.bash waffle1
 ```bash
 bash run.bash demo                    # 모의 로봇 4대 + 모니터
 bash run.bash demo --robots 3         # 모의 로봇 3대 + 모니터
+bash run.bash demo --leaver 1          # 선두(1호기) 이탈: 복귀 뒤 2,3,4,1
 bash run.bash demo --speed 4 --fault wrong-order
 bash run.bash demo --fault dropout
 bash run.bash live                    # 실물 로봇 도메인 구독(읽기 전용)

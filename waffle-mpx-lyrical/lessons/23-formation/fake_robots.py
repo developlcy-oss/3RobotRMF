@@ -54,8 +54,9 @@ def move_toward(robot, tx, ty, speed, dt):
 
 
 class FakeFleet:
-    def __init__(self, names, domains, speed, fault):
+    def __init__(self, names, domains, speed, fault, leaver=2):
         self.names = list(names)
+        self.leaver = self.names[leaver - 1]  # 충전하러 이탈하는 로봇
         self.speed = float(speed)
         self.fault = fault
         self.step_rad = float(CONFIG['target_gap_m']) / RADIUS
@@ -82,7 +83,7 @@ class FakeFleet:
             self.offset_target[name] = off
             x, y = orbit(off)
             battery = 90.0 - i * 1.0
-            if i == 1:
+            if name == self.leaver:
                 battery = self.leave_pct + 10.0
             self.robots[name] = {
                 'x': x, 'y': y, 'yaw': off + math.pi / 2,
@@ -178,8 +179,7 @@ class FakeFleet:
                 jx, jy = self._join_point()
                 move_toward(r, jx, jy, V_RETURN, dt)
 
-        lead = self.names[0]
-        leaver = self.names[1] if len(self.names) > 1 else None
+        leaver = self.leaver
         for name in self.names:
             r = self.robots[name]
             if name != leaver:
@@ -225,7 +225,7 @@ class FakeFleet:
 
     def _orders(self):
         # wrong-order: 합류 후 모두 원래 순번(1,2,3,4)으로 보고
-        if self.fault == 'wrong-order' and self.joined and self.robots[self.names[1]]['mode'] == 'FORMATION':
+        if self.fault == 'wrong-order' and self.joined and self.robots[self.leaver]['mode'] == 'FORMATION':
             return {name: (i + 1, '' if i == 0 else self.names[i - 1]) for i, name in enumerate(self.names)}
 
         # confirm window: 이탈 로봇은 0, 나머지는 이탈 전 순번 유지
@@ -288,6 +288,7 @@ def parse_args():
     parser.add_argument('--domains', nargs='+', type=int, default=None)
     parser.add_argument('--robots', type=int, choices=[3, 4], default=4, help='로봇 수 (기본 4)')
     parser.add_argument('--speed', type=float, default=1.0, help='시나리오 배속')
+    parser.add_argument('--leaver', type=int, default=2, help='이탈할 로봇 번호 (기본 2, 1이면 선두 이탈)')
     parser.add_argument('--fault', choices=['none', 'wrong-order', 'dropout'], default='none')
     args = parser.parse_args()
     if args.speed <= 0:
@@ -301,12 +302,16 @@ def parse_args():
         parser.error('로봇 이름 수와 도메인 수가 일치해야 합니다.')
     if len(args.names) not in (3, 4):
         parser.error('로봇 수는 3 또는 4여야 합니다.')
+    if not 1 <= args.leaver <= len(args.names):
+        parser.error(f'--leaver는 1~{len(args.names)} 이어야 합니다.')
+    if args.fault == 'wrong-order' and args.leaver == len(args.names):
+        parser.error('맨 뒤 로봇은 복귀해도 순번이 같아 wrong-order를 재현할 수 없습니다.')
     return args
 
 
 def main():
     args = parse_args()
-    fleet = FakeFleet(args.names, args.domains, args.speed, args.fault)
+    fleet = FakeFleet(args.names, args.domains, args.speed, args.fault, args.leaver)
     stop = False
 
     def handle_signal(signum, frame):
