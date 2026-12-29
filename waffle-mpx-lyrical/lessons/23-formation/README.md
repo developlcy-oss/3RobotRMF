@@ -1,0 +1,129 @@
+# 편대 관제 모니터 및 Pi 상태 발행 노드
+
+## 팀 레포 기준 실행 순서
+
+1. 관제 PC에서 팀의 `real_rmf.bash`로 브링업과 Nav2를 실행한다(팀 실행 절차 따름).
+2. 각 Pi에 이 폴더를 복사한다.
+   ```bash
+   rsync -a lessons/23-formation/ pa22@pa22.local:~/23-formation/      # waffle1
+   rsync -a lessons/23-formation/ pa3rpi.local:~/23-formation/         # waffle2
+   rsync -a lessons/23-formation/ pa05@pa05.local:~/23-formation/      # waffle3
+   rsync -a lessons/23-formation/ june@papimon.local:~/23-formation/   # waffle4
+   ```
+3. 각 Pi에서 상태 노드를 실행한다(브링업/Nav2가 이미 떠 있는 터미널 환경과 별개로 실행).
+   ```bash
+   bash ~/23-formation/pi.bash waffle1   # 기체마다 waffle1~4
+   ```
+   Pi에서 `getent ahostsv4 pa3rpi.local`처럼 다른 Pi의 이름이 IP로 바뀌어야 한다. 안 되면
+   `FORMATION_PEERS="<IP>;<IP>;<IP>"`를 앞에 붙여 직접 지정한다.
+4. 관제 PC에서 모니터를 실행한다.
+   ```bash
+   bash run.bash live
+   ```
+
+`run.bash live`는 `../../Script Bash/rmf_real_env.bash`를 source해 `NAMES`, `DOMAINS`, 관제 PC용 `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`/`ROS_STATIC_PEERS`를 사용하고, `monitor.py --names $NAMES --domains $DOMAINS`를 실행한다.
+
+## 3대만 사용할 때
+
+PC와 모든 Pi에서 똑같이 `ROBOTS`를 앞에 붙인다. 명단이 다르면 순번이 정해지지 않는다.
+
+```bash
+ROBOTS="waffle1 waffle2 waffle3" bash run.bash live
+ROBOTS="waffle1 waffle2 waffle3" bash ~/23-formation/pi.bash waffle1
+```
+
+`state_node.py`/`monitor.py`는 `--names`가 없으면 `ROBOTS` 환경변수, 그것도 없으면 `config/formation.yaml`의 `robots` 전체를 사용한다. `ROBOTS`의 나열 순서가 초기 순번이다.
+
+## 도메인/통신
+
+| 이름 | ROS_DOMAIN_ID | 호스트 |
+| --- | ---: | --- |
+| waffle1 | 59 | pa22.local |
+| waffle2 | 60 | pa3rpi.local |
+| waffle3 | 61 | pa05.local |
+| waffle4 | 62 | papimon.local |
+| 관제 PC(RMF) | 31 | (관제 PC) |
+| 편대 공유(피어) | 90 | (Pi 간 /formation/peers) |
+
+- 로봇/관제 도메인(59~62, 31)과 공유 도메인(90)은 분리한다.
+- `state_node.py`는 자기 도메인 Context와 공유 도메인 Context를 분리해 만든다. 공유 도메인 초기화 동안에만 `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`, `ROS_STATIC_PEERS=<FORMATION_PEERS>`를 적용하고, 초기화 후 원래 환경을 복원한다.
+- 자기 도메인 Context는 현재 환경(브링업/관제 PC Nav2 통신 설정)을 그대로 사용한다.
+- Pi끼리는 주소를 직접 지정하므로 Wi-Fi의 클라이언트 간 통신 차단(AP isolation)이 꺼져 있어야 한다.
+- `pi.bash`는 `FORMATION_PEERS`가 비어 있으면 설정의 host를 `getent ahostsv4`로 조회해 `;`로 연결해 export한다. 조회 실패/루프백 주소는 경고 후 제외한다.
+
+## 과제 조건과 팀 구성 차이
+
+과제는 Nav2를 각 Pi에서 실행하라고 하지만, 현재 팀의 `real_rmf.bash`는 관제 PC에서 실행한다. 이 노드는 자기 도메인의 `map -> base_link` TF를 읽으므로 어느 쪽에서 실행해도 동작하도록 만들었다(실물 미검증).
+
+## 모니터 실행
+
+```bash
+bash run.bash demo                    # 모의 로봇 4대 + 모니터
+bash run.bash demo --robots 3         # 모의 로봇 3대 + 모니터
+bash run.bash demo --speed 4 --fault wrong-order
+bash run.bash demo --fault dropout
+bash run.bash live                    # 실물 로봇 도메인 구독(읽기 전용)
+NO_BROWSER=1 bash run.bash demo       # 브라우저를 열지 않음
+```
+
+모니터 주소: `http://127.0.0.1:3023` (루프백만 바인드). 모니터는 명령을 발행하지 않는다.
+
+## Pi 실행
+
+```bash
+bash ~/23-formation/pi.bash waffle2
+bash ~/23-formation/pi.bash waffle2 --simulate-battery
+```
+
+- `pi.bash`는 `/opt/ros/lyrical/setup.bash`를 source하고, `ROS_LOCALHOST_ONLY`/`ROS_AUTOMATIC_DISCOVERY_RANGE`를 해제한 뒤 `RMW_IMPLEMENTATION=rmw_fastrtps_cpp`, `ROS_DOMAIN_ID`(설정 기준), `WAFFLE_NAME`을 설정한다.
+- 허용 로봇 이름은 `config/formation.yaml`의 `robots` 키뿐이다.
+- `--simulate-battery`가 없으면 `battery_interface_broadcaster`가 active가 아닐 때 spawner를 실행한다. 실패해도 경고 후 계속하며 배터리는 측정값 없음이 된다.
+
+## 토픽
+
+| 토픽 | 타입 | 도메인 | 방향 / 주기 | 설명 |
+| --- | --- | --- | --- | --- |
+| `/formation/state` | `std_msgs/msg/String` (JSON) | 자기 로봇 도메인 | 발행 5 Hz | 상태 보고 9개 키 |
+| `/formation/set_state` | `std_msgs/msg/String` | 자기 로봇 도메인 | 구독 | `LEAVING`, `CLEARED`, `CHARGING`, `RETURNING`, `FORMATION` |
+| `/battery_interface_broadcaster/values` | `control_msgs/msg/Float64Values` | 자기 로봇 도메인 | 구독 (실측) | `values[0]` 전압(V), 최근 5초 평균 |
+| `/formation/battery_sim` | `std_msgs/msg/Float32` | 자기 로봇 도메인 | 구독 (`--simulate-battery`) | 0~100 |
+| `/formation/peers` | `std_msgs/msg/String` (JSON) | 공유 도메인(기본 90) | 발행+구독 5 Hz | 소속 기록 교환 |
+| tf `map -> base_link` | tf2 | 자기 로봇 도메인 | 조회 | `x,y,yaw` 또는 셋 다 `null` |
+
+## 데이터 규약
+
+각 로봇이 자기 ROS 도메인에서 `/formation/state` (`std_msgs/String`, JSON) 를 5 Hz로 발행한다.
+
+```json
+{"robot":"waffle2","state":"FORMATION","order":2,"target":"waffle1","battery_pct":78.5,"battery_simulated":true,"x":0.0,"y":0.0,"yaw":0.0}
+```
+
+- `state`: `FORMATION | LEAVING | CHARGING | RETURNING`
+- `order`: 편대 순번(1부터), 편대 밖이면 `0`, 순번 미정이면 `null`
+- `target`: 바로 앞 로봇 이름, 선두/편대 밖은 `""`, 순번 미정이면 `null`
+- `battery_pct`: `0~100` 또는 측정값 없음 `null`
+- `x, y, yaw`: 셋 다 숫자이거나 셋 다 `null`
+
+## 상태 명령 예시
+
+```bash
+ros2 topic pub --once -w 1 /formation/set_state std_msgs/msg/String "{data: LEAVING}"
+```
+
+허용 전이: `FORMATION -> LEAVING`, `LEAVING` 중 `CLEARED`, `LEAVING -> CHARGING`, `CHARGING -> RETURNING`, `RETURNING -> FORMATION`. `ready` 전에는 거부된다.
+
+## 순번 결정 규칙
+
+- 기준 순번은 참가 로봇 이름 순서(기본 `config/formation.yaml`의 `robots` 순서, 또는 `ROBOTS`).
+- 각 로봇은 공유 도메인의 `/formation/peers`로 `{rev, state, cleared, seq}`를 교환한다. `rev`가 큰 기록을 채택한다.
+- `FORMATION -> LEAVING`(또는 LEAVING 누락 후 CHARGING/RETURNING)이면 기준에서 제거된다. 이탈 로봇이 `CLEARED` 전이면 뒤 로봇은 기존 순번/추종 대상을 유지한다.
+- 편대 밖 로봇이 `FORMATION`이 되면 최대 `seq + 1`로 후미에 붙는다.
+- 중복 이름 노드가 감지되면 최근 2초 동안 `order,target`을 `null`로 발행한다.
+
+## 한계
+
+- 모니터의 순번은 로봇이 보고한 값 기준이다. 실제 위치로 순번을 재계산하거나 로봇에 명령을 내리지 않는다.
+- 이탈/복귀 자동 명령과 간격 제어는 없다.
+- 3대/4대가 동시에 모두 재시작하면 초기 순번으로 돌아간다.
+- 배터리 변환식(`battery_empty_v: 10.5`, `battery_full_v: 12.3`, `motor_cutoff_v: 11.0`)은 OpenCR `turtlebot3_ros2` 펌웨어 기준이다. 매니퓰레이터 펌웨어 동일성은 실물 미검증이다.
+- 설정값(`config/formation.yaml`)은 임시값이다. `leave_battery_pct: 40`은 30 %가 11.04 V라 충전 위치 도착 전 모터가 꺼질 수 있기 때문이다.

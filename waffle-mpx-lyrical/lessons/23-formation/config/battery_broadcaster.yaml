@@ -1,0 +1,4 @@
+battery_interface_broadcaster:
+  ros__parameters:
+    type: state_interfaces_broadcaster/StateInterfacesBroadcaster
+    interfaces: ["battery/voltage"]
