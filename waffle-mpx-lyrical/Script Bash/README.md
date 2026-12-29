@@ -1,0 +1,132 @@
+# 실물 Waffle 군집 주행 (19강 · Open-RMF · arena_1216)
+
+관제 PC 한 대에서 **Pi 브링업(SSH) → 로봇별 Nav2 → RViz → 위치 확인 → 주행 허용**까지 한 번에 실행합니다.
+작업 지시는 두 번째 터미널에서 보냅니다.
+
+| 파일 | 하는 일 |
+|---|---|
+| `real_check.bash` | 실행 전 점검. 빠진 설치와 해결 명령을 알려 줍니다 (아무것도 바꾸지 않음) |
+| `real_rmf.bash` | 전체 실행 (터미널 1) |
+| `real_task.bash` | 작업 보내기 (터미널 2) |
+| `real_view.bash` | RViz와 중계 (`real_rmf.bash`가 자동으로 띄움) |
+| `rmf_real_env.bash` | 공통 설정: 로봇 이름, 도메인, Pi 주소 |
+
+## 1. 처음 한 번: 설치
+
+**관제 PC** (Ubuntu, ROS 2 Lyrical). 저장소의 [19강 설치 가이드](../lessons/19-open-rmf/INSTALL.md) 2~3절(ROS, Open-RMF)을 마친 뒤:
+
+```bash
+sudo apt install ros-lyrical-nav2-msgs ros-lyrical-navigation2 ros-lyrical-nav2-bringup ros-lyrical-rviz2
+```
+
+Nav2는 이 PC에 설치된 것을 씁니다. `isaacRosDocker` 컨테이너가 있는 PC는 자동으로 Docker에서 실행합니다.
+
+**각 로봇 Pi**: 이 저장소가 `~/git/waffle-mpx-lyrical` 또는 `~/waffle_mpx/src`에 있고 `colcon build`가 끝나 있어야 합니다
+(Pi에서 평소 브링업이 되는 상태면 됩니다).
+
+**Pi SSH 키 등록** (관제 PC 터미널에서, 로봇마다 한 번, 비밀번호는 직접 입력):
+
+```bash
+ssh-copy-id <사용자>@<Pi 이름>.local
+```
+
+**경로 그래프 복사본** (한 번):
+
+```bash
+cd lessons/19-open-rmf && cp config/arena.yaml lab_arena.yaml
+```
+
+## 2. 로봇 정보
+
+`rmf_real_env.bash`의 `ROBOT_TABLE` 한 곳에서 관리합니다.
+
+| 이름 | Pi ROS_DOMAIN_ID | Pi SSH | 브링업 |
+|---|---|---|---|
+| waffle1 | 59 | `pa22@pa22.local` | auto (스크립트가 SSH로) |
+| waffle2 | 60 | `pa3rpi.local` | auto |
+| waffle3 | 61 | `pa05@pa05.local` | auto |
+| waffle4 | 62 | `june@papimon.local` | auto |
+
+- **이번에 쓸 로봇만** `ROBOTS`로 고릅니다. 기본은 4대 전부입니다. 꺼져 있는 Pi가 있으면 빼고 실행하세요.
+  ```bash
+  ROBOTS="waffle2 waffle3" bash "Script Bash/real_rmf.bash"
+  ```
+- `manual` 로봇은 실행 중에 **Pi에서 직접 칠 한 줄**을 화면에 보여 줍니다. 켠 뒤 Enter를 누르면 계속합니다.
+- `auto`로 바꾸려면 키 등록(`ssh-copy-id <Pi SSH>`) 후 표의 `manual`을 `auto`로 고칩니다.
+- 로봇 이름은 `waffle1`~`waffle4`이고 **waffleN은 homeN 방에서 출발합니다.**
+- 관제 도메인 31은 팀이 같이 써도 됩니다. 이 PC의 관제는 **이 PC와 표의 Pi하고만** 통신해서 다른 사람 관제와 섞이지 않습니다.
+
+## 3. 로봇 배치
+
+![출발 위치](../lessons/19-open-rmf/maps/start_positions.png)
+
+| 이름 | 출발 방 (지도 원점 = 왼쪽 아래 구석) | 로봇 중심에서 벽 안쪽 면까지 |
+|---|---|---|
+| waffle1 / home1 | 왼쪽 위 | 왼쪽 벽 0.88 m, 위쪽 벽 1.04 m |
+| waffle2 / home2 | 오른쪽 위 | 오른쪽 벽 0.87 m, 위쪽 벽 0.94 m |
+| waffle3 / home3 | 오른쪽 아래 | 오른쪽 벽 0.87 m, 아래쪽 벽 1.03 m |
+| waffle4 / home4 | 왼쪽 아래 | 왼쪽 벽 0.88 m, 아래쪽 벽 0.98 m |
+
+로봇 앞쪽이 **오른쪽 벽(지도 +x, 4.50 m 긴 벽과 나란한 방향)**을 보게 둡니다.
+
+## 4. 실행
+
+저장소 폴더에서:
+
+```bash
+bash "Script Bash/real_check.bash"
+```
+
+`모두 준비됐습니다`가 나오면 **터미널 1**:
+
+```bash
+bash "Script Bash/real_rmf.bash"
+```
+
+1. 로봇 주변을 비우고 **Enter** → auto 로봇은 SSH로 브링업, manual 로봇은 Pi에서 칠 명령이 나옵니다. 켠 뒤 **Enter**
+   → Nav2, RViz가 차례로 뜹니다 (지도가 보여야 함).
+2. RViz 툴바의 **2D Pose Estimate** 버튼(왼쪽부터 waffle1, waffle2, waffle3, waffle4)을 누르고,
+   로봇 자리를 클릭한 채 로봇이 보는 방향으로 드래그합니다.
+   - 버튼은 한 번 쓰면 풀립니다. **다시 찍을 때마다 버튼을 다시 누르세요.**
+   - 스캔 점이 지도 벽선과 겹치면 맞은 것입니다. 지도가 좌우 대칭이라 반대편 방에 찍기 쉬우니 조심하세요.
+3. 터미널에서 **Enter** → `위치 확인 통과` → **Enter** → `READY nav2 ...`
+
+**터미널 2** (READY 뒤):
+
+```bash
+bash "Script Bash/real_task.bash" patrol goal2 --robot waffle2
+bash "Script Bash/real_task.bash" patrol home2 --robot waffle2
+bash "Script Bash/real_task.bash" cancel <작업 ID>
+```
+
+장소는 `home1`~`home4`(각 방 출발점), `goal1`~`goal4`(각 방 안 여유 지점)입니다. 방 사이 통로는 한 번에 한 대씩 지나갑니다.
+**방 단위 회전** (각 로봇이 지금 있는 방에서 N칸, 로봇은 출발 자리 근처에 있어야 함):
+
+```bash
+bash "Script Bash/real_task.bash" rotate cw              # 시계방향 한 칸: home1 → home2 → home3 → home4 → home1
+bash "Script Bash/real_task.bash" rotate ccw             # 반시계방향 한 칸
+bash "Script Bash/real_task.bash" rotate cw --steps 2    # 두 칸 (대각선 방)
+```
+
+모의 주행에서 4대가 한 칸 21초, 두 칸 32초에 교착 없이 끝났습니다. 로봇이 출발 자리에서 0.5 m 넘게 벗어나 있으면
+보내지 않으니 `patrol homeN --robot waffleN`으로 먼저 돌려보내세요.
+
+## 5. 종료
+
+터미널 1에서 **Ctrl+C 한 번** → `관제가 멈췄습니다` → **`q`** → 정리 메시지가 끝날 때까지 기다립니다.
+목표 취소 → 관제 → Nav2 → Pi 브링업 순서로 꺼집니다. RViz는 직접 닫습니다.
+Ctrl+C를 여러 번 누르면 정리가 끊겨 Pi에 브링업이 남을 수 있습니다 (다음 실행 때 자동으로 정리됨).
+
+## 6. 문제가 생기면
+
+| 증상 | 확인 |
+|---|---|
+| `"map" ... does not exist` | 2D Pose Estimate를 아직 안 찍음 (찍기 전에는 정상) |
+| `home_error` 0.35 m 초과 | 로봇이 출발 방에 있는지, RViz에서 그 방에 찍었는지 |
+| 로봇 모델이 안 보임 | `lessons/19-open-rmf/runs/bringup_<이름>.log`에서 OpenCR·라이다 에러 |
+| 목표를 받았는데 안 움직임 | Nav2 로그: Docker는 `docker logs nav2_<이름>`, 아니면 `runs/nav2_<이름>.log` |
+
+참고:
+- 로봇에 달린 팔·카메라 마운트가 라이다에 5~10 cm로 찍혀서, Nav2는 12 cm 안쪽 점을 지운 `/scan_filtered`를 씁니다
+  ([scan_filter.py](../lessons/19-open-rmf/scan_filter.py)). 저장소의 `nav2.yaml`과 Pi 설정은 바꾸지 않습니다.
+- 경로 그래프 좌표(`lab_arena.yaml`)는 지도에서 읽은 값입니다. 현장에서 RViz **Publish Point**로 실측해 고치면 더 정확합니다.

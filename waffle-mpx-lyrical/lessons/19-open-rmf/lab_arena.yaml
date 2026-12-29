@@ -1,0 +1,46 @@
+# arena_1216_final (maps/). L1 = Nav2 map frame: same origin, metres, axes.
+# The cross wall splits the arena into four rooms joined in a ring by four gaps.
+# Clockwise (viewed from above): home1 -> north -> home2 -> east -> home3 -> south -> home4 -> west.
+# goal1..4 are spare spots inside each room. Coordinates read from the map, not surveyed.
+lifts: {}
+doors: {}
+levels:
+  L1:
+    vertices:
+      - [0.75, 2.35, {name: home1, is_charger: true, is_holding_point: true}]  # 0 upper left
+      - [3.40, 2.45, {name: home2, is_charger: true, is_holding_point: true}]  # 1 upper right
+      - [3.40, 0.70, {name: home3, is_charger: true, is_holding_point: true}]  # 2 lower right
+      - [0.75, 0.65, {name: home4, is_charger: true, is_holding_point: true}]  # 3 lower left
+      - [1.50, 2.40, {name: goal1, is_holding_point: true}]                   # 4
+      - [2.70, 2.30, {name: goal2, is_holding_point: true}]                   # 5
+      - [2.70, 0.60, {name: goal3, is_holding_point: true}]                   # 6
+      - [1.45, 0.75, {name: goal4, is_holding_point: true}]                   # 7
+      - [2.07, 3.08, {name: north, mutex: N}]                                 # 8
+      - [3.17, 1.52, {name: east, mutex: E}]                                  # 9
+      - [2.07, -0.03, {name: south, mutex: S}]                                # 10
+      - [1.00, 1.55, {name: west, mutex: W}]                                  # 11
+    lanes:
+      - [0, 4, {}]
+      - [4, 0, {}]
+      - [1, 5, {}]
+      - [5, 1, {}]
+      - [2, 6, {}]
+      - [6, 2, {}]
+      - [3, 7, {}]
+      - [7, 3, {}]
+      - [0, 8, {}]
+      - [8, 0, {}]
+      - [8, 1, {}]
+      - [1, 8, {}]
+      - [1, 9, {}]
+      - [9, 1, {}]
+      - [9, 2, {}]
+      - [2, 9, {}]
+      - [2, 10, {}]
+      - [10, 2, {}]
+      - [10, 3, {}]
+      - [3, 10, {}]
+      - [3, 11, {}]
+      - [11, 3, {}]
+      - [11, 0, {}]
+      - [0, 11, {}]
