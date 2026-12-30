@@ -1,0 +1,22 @@
+# 임시값, 실물 시험 후 팀이 확정
+target_gap_m: 0.8
+gap_tolerance_m: 0.1
+min_safe_distance_m: 0.5
+# 30 %는 11.04 V라 충전 위치 도착 전에 모터가 꺼질 수 있음
+leave_battery_pct: 40
+full_battery_pct: 95
+manual_return_min_pct: 50
+# OpenCR turtlebot3_ros2 펌웨어 turtlebot3.cpp의 변환식과 동일
+battery_empty_v: 10.5
+battery_full_v: 12.3
+# turtlebot3_diagnosis.cpp: 11.0 V 미만이 약 5초 지속되면 모터 전원 차단 (약 27.8 %)
+motor_cutoff_v: 11.0
+# Pi끼리 순번을 공유하는 도메인. 로봇 59~62, 관제 31과 달라야 한다
+peer_domain: 90
+rmf_domain: 31
+# 순서 = 초기 편대 순번. Script Bash/rmf_real_env.bash 의 ROBOT_TABLE 과 같아야 한다(시험으로 확인)
+robots:
+  waffle1: {domain: 59, host: pa22.local}
+  waffle2: {domain: 60, host: pa3rpi.local}
+  waffle3: {domain: 61, host: pa05.local}
+  waffle4: {domain: 62, host: papimon.local}

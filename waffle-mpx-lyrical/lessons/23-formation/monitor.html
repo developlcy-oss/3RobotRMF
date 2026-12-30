@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>편대 관제 모니터</title>
+<style>
+  :root {
+    --bg: #0d1420;
+    --panel: #172234;
+    --panel2: #1d2b42;
+    --line: #2d3e5a;
+    --text: #e8eef8;
+    --muted: #9aabc4;
+    --pass: #2ecc71;
+    --fail: #ff5c6c;
+    --trans: #f5c542;
+    --unknown: #8a99ae;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.45 "Noto Sans KR", "Malgun Gothic", sans-serif;
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 10px 14px 18px;
+  }
+  .row { display: flex; align-items: center; gap: 10px; }
+  .between { justify-content: space-between; }
+  .muted { color: var(--muted); }
+  .mono { font-family: ui-monospace, "DejaVu Sans Mono", monospace; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+  #banner {
+    min-height: 68px;
+    padding: 10px 16px;
+    border: 2px solid var(--unknown);
+    border-radius: 10px;
+    background: #262d3a;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  #banner.pass { border-color: var(--pass); background: #103a26; }
+  #banner.fail { border-color: var(--fail); background: #461a1e; }
+  #banner.transition { border-color: var(--trans); background: #443512; }
+  #banner.unknown { border-color: var(--unknown); background: #262d3a; }
+  #banner.disconnected { border-color: #f5c542; background: #262d3a; }
+  #verdict-text { font-size: 26px; font-weight: 800; letter-spacing: 0.5px; white-space: nowrap; }
+  #banner.pass #verdict-text { color: #7bf1a8; }
+  #banner.fail #verdict-text { color: #ff9aa5; }
+  #banner.transition #verdict-text { color: #ffe08a; }
+  #banner.unknown #verdict-text, #banner.disconnected #verdict-text { color: #c2ccd9; }
+  #verdict-reason { flex: 1; font-size: 13px; color: var(--text); }
+  #banner-meta { text-align: right; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  #formation { margin-top: 10px; padding: 10px 14px; min-height: 168px; }
+  .section-title { font-size: 13px; font-weight: 700; color: var(--muted); margin-bottom: 8px; }
+  .direction { color: var(--pass); font-weight: 700; }
+  #slots { flex-direction: row-reverse; display: flex; align-items: stretch; justify-content: flex-start; gap: 0; min-height: 86px; }
+  .slot {
+    width: 136px;
+    min-width: 0;
+    background: var(--panel2);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 7px 6px;
+    text-align: center;
+  }
+  .slot.mismatch { border-color: var(--fail); background: #3a2029; }
+  .slot-order { font-size: 18px; font-weight: 800; color: #ffe08a; }
+  .slot-name { font-size: 14px; font-weight: 700; }
+  .slot-sub { font-size: 11px; color: var(--muted); }
+  .gap-pill {
+    min-width: 92px;
+    padding: 0 4px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    font-size: 11px;
+    color: var(--muted);
+    text-align: center;
+  }
+  .gap-pill .gap-value { font-size: 13px; font-weight: 700; color: var(--text); }
+  .gap-pill.bad .gap-value { color: var(--fail); }
+  #expected-line { margin-top: 8px; font-size: 13px; font-weight: 700; }
+  #out-line { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 22px; }
+  .out-pill {
+    background: #3a2b1d;
+    border: 1px solid #8a6c3a;
+    border-radius: 12px;
+    padding: 2px 9px;
+    font-size: 12px;
+  }
+  #cards { margin-top: 10px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .card { padding: 10px 10px; min-height: 232px; min-width: 0; }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .hub-title { font-size: 18px; font-weight: 800; }
+  .badge { font-size: 11px; padding: 1px 7px; border-radius: 10px; border: 1px solid var(--line); color: var(--muted); }
+  .badge.sim { border-color: #4b7db5; color: #9ccbff; }
+  .badge.stale { border-color: var(--fail); color: #ff9aa5; }
+  .order-line { margin-top: 8px; display: flex; align-items: baseline; gap: 8px; }
+  .order-now { font-size: 22px; font-weight: 800; }
+  .order-now.bad { color: var(--fail); }
+  .order-exp { font-size: 13px; color: var(--muted); }
+  .kv { display: flex; justify-content: space-between; font-size: 12px; margin-top: 4px; }
+  .kv .k { color: var(--muted); }
+  .battery-wrap { margin-top: 7px; }
+  .bar {
+    position: relative;
+    height: 14px;
+    background: #0c1320;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .bar-fill { height: 100%; background: var(--pass); transition: width 0.3s; }
+  .bar-fill.low { background: var(--trans); }
+  .bar-fill.critical { background: var(--fail); }
+  .bar-mark {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: #ff9aa5;
+  }
+  #lower { margin-top: 10px; display: grid; grid-template-columns: 1fr 1.35fr; gap: 10px; }
+  .lower-panel { padding: 10px 12px; }
+  #map { width: 100%; height: 220px; display: block; background: #0c1320; border-radius: 6px; }
+  #events { width: 100%; border-collapse: collapse; font-size: 12px; }
+  #events th, #events td { padding: 5px 6px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  #events th { color: var(--muted); font-weight: 700; }
+  #events td.detail-cell { color: var(--muted); font-size: 11px; }
+  .v-pass { color: #7bf1a8; font-weight: 700; }
+  .v-fail { color: #ff9aa5; font-weight: 700; }
+  .v-wait { color: #ffe08a; }
+  #toolbar { margin-top: 10px; display: flex; align-items: center; gap: 12px; }
+  button {
+    background: #24416b;
+    color: var(--text);
+    border: 1px solid #4b7db5;
+    border-radius: 6px;
+    padding: 7px 14px;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  button:hover { background: #2f5285; }
+  #status-note { font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div id="banner" class="unknown" role="status">
+  <div id="verdict-text">판정 불가</div>
+  <div id="verdict-reason">데이터를 기다리는 중입니다.</div>
+  <div id="banner-meta"></div>
+</div>
+
+<section id="formation" class="panel">
+  <div class="section-title row between">
+    <span>편대 배치 (실제 보고 순번)</span>
+    <span class="direction">진행 방향 &nbsp;──────────▶</span>
+  </div>
+  <div id="slots"></div>
+  <div id="expected-line">기대 순번: 계산 중</div>
+  <div id="out-line"><span class="muted">이탈/충전/복귀 중: 없음</span></div>
+</section>
+
+<section id="cards"></section>
+
+<section id="lower">
+  <div class="lower-panel panel">
+    <div class="section-title">위에서 본 위치 지도 (m)</div>
+    <svg id="map" viewBox="-5.5 -5.5 11 11" preserveAspectRatio="xMidYMid meet"></svg>
+  </div>
+  <div class="lower-panel panel">
+    <div class="section-title">이벤트 (최신이 위)</div>
+    <table id="events">
+      <thead><tr><th>시각</th><th>기체</th><th>내용</th><th>배터리</th><th>순번</th><th>순번 판정</th></tr></thead>
+      <tbody id="events-body"></tbody>
+    </table>
+  </div>
+</section>
+
+<div id="toolbar">
+  <button id="rebase" type="button">현재 순번을 기준으로 재설정</button>
+  <span id="status-note"></span>
+</div>
+
+<script>
+'use strict';
+
+const NS = 'http://www.w3.org/2000/svg';
+const VERDICT = {
+  PASS: ['pass', '순번 정상'],
+  FAIL: ['fail', '순번 오류'],
+  TRANSITION: ['transition', '순번 변경 중'],
+  UNKNOWN: ['unknown', '판정 불가'],
+};
+const banner = document.getElementById('banner');
+const verdictText = document.getElementById('verdict-text');
+const verdictReason = document.getElementById('verdict-reason');
+const bannerMeta = document.getElementById('banner-meta');
+const slots = document.getElementById('slots');
+const expectedLine = document.getElementById('expected-line');
+const outLine = document.getElementById('out-line');
+const cards = document.getElementById('cards');
+const map = document.getElementById('map');
+const eventsBody = document.getElementById('events-body');
+const statusNote = document.getElementById('status-note');
+let connected = false;
+
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+}
+function svgEl(tag, attrs, text) {
+  const node = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+}
+function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); }
+function fmt(value, digits = 1) {
+  return value === null || value === undefined ? '—' : Number(value).toFixed(digits);
+}
+
+function renderBanner(data) {
+  const [cls, label] = VERDICT[data.verdict] || VERDICT.UNKNOWN;
+  banner.className = cls;
+  verdictText.textContent = label;
+  verdictReason.textContent = data.reason || '';
+  bannerMeta.textContent = `${data.wall || ''}${data.demo ? ' · 모의 표시' : ''} · 수신 오류 ${data.error_count || 0}건`;
+}
+
+function renderFormation(data) {
+  clear(slots);
+  const byName = data.robots;
+  const targetGap = Number(data.config.target_gap_m);
+  const tol = Number(data.config.gap_tolerance_m);
+  const inFormation = Object.values(byName)
+    .filter(r => r.fresh && r.state === 'FORMATION' && (r.order > 0 || r.order === null))
+    .sort((a, b) => {
+      const ao = a.order === null ? 9999 : a.order;
+      const bo = b.order === null ? 9999 : b.order;
+      return ao - bo || a.name.localeCompare(b.name);
+    });
+
+  if (!inFormation.length) {
+    slots.appendChild(el('div', 'muted', '편대 주행 보고가 없습니다.'));
+  } else {
+    inFormation.forEach((r, idx) => {
+      if (idx > 0) {
+        const gap = r.gap;
+        const bad = gap !== null && Math.abs(gap - targetGap) > tol;
+        const pill = el('div', 'gap-pill' + (bad ? ' bad' : ''));
+        pill.appendChild(el('div', 'gap-value', gap === null ? '간격 측정 불가' : `${fmt(gap, 2)} m`));
+        pill.appendChild(el('div', '', `목표 ${fmt(targetGap, 2)}±${fmt(tol, 2)} m`));
+        slots.appendChild(pill);
+      }
+      const expected = data.expected[r.name];
+      const bad = r.order !== null && (!expected || r.order !== expected.order || r.target !== expected.target);
+      const slot = el('div', 'slot' + (bad ? ' mismatch' : ''));
+      slot.appendChild(el('div', 'slot-order', r.order === null ? '미정' : `${r.order}번`));
+      slot.appendChild(el('div', 'slot-name', r.hub));
+      slot.appendChild(el('div', 'slot-sub', r.name));
+      slot.appendChild(el('div', 'slot-sub', r.state_label));
+      slots.appendChild(slot);
+    });
+  }
+  expectedLine.textContent = `기대 순번: ${data.expected_text || '—'}`;
+
+  clear(outLine);
+  const outside = Object.values(byName).filter(r => !r.fresh || r.state !== 'FORMATION' || r.order === 0);
+  outLine.appendChild(el('span', 'muted', '이탈/충전/복귀 중:'));
+  if (!outside.length) {
+    outLine.appendChild(el('span', 'muted', '없음'));
+  } else {
+    outside.forEach(r => {
+      const battery = r.battery_pct === null || r.battery_pct === undefined ? '배터리 측정값 없음' : `배터리 ${fmt(r.battery_pct)}%`;
+      outLine.appendChild(el('span', 'out-pill', `${r.hub} (${r.name}) · ${r.state_label} · ${battery}`));
+    });
+  }
+}
+
+function renderCards(data) {
+  clear(cards);
+  const count = Object.keys(data.robots || {}).length;
+  cards.style.gridTemplateColumns = `repeat(${Math.max(1, count)}, minmax(0, 1fr))`;
+  const leave = Number(data.config.leave_battery_pct);
+  Object.values(data.robots).forEach(r => {
+    const card = el('div', 'card panel');
+    const head = el('div', 'card-head');
+    head.appendChild(el('span', 'hub-title', r.hub));
+    const badges = el('span', 'row');
+    badges.appendChild(el('span', 'badge', `도메인 ${r.domain}`));
+    if (r.battery_simulated) badges.appendChild(el('span', 'badge sim', '모의 입력'));
+    if (!r.fresh) badges.appendChild(el('span', 'badge stale', '통신 두절'));
+    head.appendChild(badges);
+    card.appendChild(head);
+
+    const expected = data.expected[r.name];
+    const orderBad = r.fresh && r.order !== null && expected &&
+      (r.order !== expected.order || r.target !== expected.target);
+    const orderNowText = !r.fresh ? '—' : (r.order === null ? '미정' : (r.order > 0 ? `${r.order}번` : '편대 밖'));
+    const orderLine = el('div', 'order-line');
+    orderLine.appendChild(el('span', 'order-now' + (orderBad ? ' bad' : ''), orderNowText));
+    orderLine.appendChild(el('span', 'order-exp',
+      `/ 기대 ${!expected ? '—' : (expected.order ? `${expected.order}번` : '편대 밖')}`));
+    card.appendChild(orderLine);
+
+    const kvState = el('div', 'kv');
+    kvState.appendChild(el('span', 'k', '상태'));
+    kvState.appendChild(el('span', '', r.state_label));
+    card.appendChild(kvState);
+
+    const bat = el('div', 'battery-wrap');
+    const batLine = el('div', 'kv');
+    batLine.appendChild(el('span', 'k', '배터리'));
+    batLine.appendChild(el('span', '',
+      r.battery_pct === null || r.battery_pct === undefined ? '측정값 없음' : `${fmt(r.battery_pct)}%`));
+    bat.appendChild(batLine);
+    const bar = el('div', 'bar');
+    const pct = r.battery_pct === null ? 0 : Math.max(0, Math.min(100, r.battery_pct));
+    const cls = pct < leave ? 'bar-fill critical' : (pct < leave + 10 ? 'bar-fill low' : 'bar-fill');
+    const fill = el('div', cls);
+    fill.style.width = `${pct}%`;
+    bar.appendChild(fill);
+    const mark = el('div', 'bar-mark');
+    mark.style.left = `${leave}%`;
+    bar.appendChild(mark);
+    bat.appendChild(bar);
+    const batNote = el('div', 'kv');
+    batNote.appendChild(el('span', 'k', `이탈 기준선 ${fmt(leave, 0)}%`));
+    const batSource = r.battery_simulated === true ? '모의 데이터' : (r.battery_simulated === false ? '실측 데이터' : '수신 없음');
+    batNote.appendChild(el('span', 'k', batSource));
+    bat.appendChild(batNote);
+    card.appendChild(bat);
+
+    const kvTarget = el('div', 'kv');
+    kvTarget.appendChild(el('span', 'k', '추종 대상'));
+    kvTarget.appendChild(el('span', '', r.fresh ? (r.target || (r.order === null ? '미정' : '없음')) : '—'));
+    card.appendChild(kvTarget);
+
+    const kvPos = el('div', 'kv');
+    kvPos.appendChild(el('span', 'k', '위치 (x, y)'));
+    const hasPos = r.x !== null && r.x !== undefined && r.y !== null && r.y !== undefined
+      && Number.isFinite(Number(r.x)) && Number.isFinite(Number(r.y));
+    kvPos.appendChild(el('span', hasPos ? 'mono' : '', hasPos ? `(${fmt(r.x, 2)}, ${fmt(r.y, 2)}) m` : '위치 추정 없음'));
+    card.appendChild(kvPos);
+
+    const kvAge = el('div', 'kv');
+    kvAge.appendChild(el('span', 'k', '마지막 수신'));
+    kvAge.appendChild(el('span', '', r.age === null ? '수신 없음' : `${fmt(r.age, 1)}초 전`));
+    card.appendChild(kvAge);
+
+    cards.appendChild(card);
+  });
+}
+
+function renderMap(data) {
+  clear(map);
+  for (const v of [-4, -2, 0, 2, 4]) {
+    map.appendChild(svgEl('line', {
+      x1: v, y1: -5.5, x2: v, y2: 5.5, stroke: '#213047', 'stroke-width': 0.02,
+    }));
+    map.appendChild(svgEl('line', {
+      x1: -5.5, y1: v, x2: 5.5, y2: v, stroke: '#213047', 'stroke-width': 0.02,
+    }));
+    map.appendChild(svgEl('text', {
+      x: v + 0.08, y: -0.14, fill: '#63778f', 'font-size': 0.34,
+    }, v));
+    map.appendChild(svgEl('text', {
+      x: 0.12, y: v - 0.1, fill: '#63778f', 'font-size': 0.34,
+    }, v === 0 ? '' : -v));
+  }
+  if (data.demo) {
+    map.appendChild(svgEl('circle', {
+      cx: 0, cy: 0, r: 2, fill: 'none', stroke: '#355074',
+      'stroke-width': 0.03, 'stroke-dasharray': '0.18 0.12',
+    }));
+    map.appendChild(svgEl('text', { x: 0.15, y: -2.15, fill: '#5d7799', 'font-size': 0.32 }, '궤도 반경 2 m'));
+  }
+
+  const hasPos = r => Boolean(r && r.fresh
+    && typeof r.x === 'number' && typeof r.y === 'number'
+    && Number.isFinite(r.x) && Number.isFinite(r.y));
+  const robots = Object.values(data.robots);
+  const baseline = data.baseline || [];
+  for (let i = 1; i < baseline.length; i++) {
+    const a = data.robots[baseline[i - 1]];
+    const b = data.robots[baseline[i]];
+    if (hasPos(a) && hasPos(b)) {
+      map.appendChild(svgEl('line', {
+        x1: a.x, y1: -a.y, x2: b.x, y2: -b.y,
+        stroke: '#5b8cc4', 'stroke-width': 0.04,
+      }));
+    }
+  }
+  robots.forEach(r => {
+    if (!hasPos(r)) return;
+    const expected = data.expected[r.name];
+    const bad = r.order !== null && expected && (r.order !== expected.order || r.target !== expected.target);
+    map.appendChild(svgEl('circle', {
+      cx: r.x, cy: -r.y, r: 0.24,
+      fill: bad ? '#ff5c6c' : '#2ecc71', stroke: '#0d1420', 'stroke-width': 0.05,
+    }));
+    map.appendChild(svgEl('text', {
+      x: r.x + 0.32, y: -r.y + 0.12, fill: '#e8eef8', 'font-size': 0.42, 'font-weight': 700,
+    }, r.hub));
+  });
+}
+
+function renderEvents(data) {
+  clear(eventsBody);
+  (data.events || []).forEach(ev => {
+    const tr = el('tr');
+    tr.appendChild(el('td', 'mono', ev.time));
+    tr.appendChild(el('td', '', ev.name || '전체'));
+    const content = el('td', 'detail-cell');
+    content.appendChild(el('div', '', ev.kind));
+    if (ev.detail) content.appendChild(el('div', '', ev.detail));
+    tr.appendChild(content);
+    tr.appendChild(el('td', '', ev.battery_pct === null ? '—' : `${fmt(ev.battery_pct)}%`));
+    tr.appendChild(el('td', '', ev.order === null ? '—' : `${ev.order}번`));
+    const v = ev.verdict || '';
+    const vclass = v === 'PASS' ? 'v-pass' : (v === 'FAIL' ? 'v-fail' : ((v === '확인 중' || v === '미확정') ? 'v-wait' : ''));
+    tr.appendChild(el('td', vclass, v || '—'));
+    eventsBody.appendChild(tr);
+  });
+}
+
+function render(data) {
+  renderBanner(data);
+  renderFormation(data);
+  renderCards(data);
+  renderMap(data);
+  renderEvents(data);
+}
+
+function showDisconnected() {
+  banner.className = 'disconnected';
+  verdictText.textContent = '모니터 서버 연결 끊김';
+  verdictReason.textContent = '관제 서버와 연결이 끊겨 이전 판정을 표시하지 않습니다.';
+  bannerMeta.textContent = '';
+  clear(slots);
+  expectedLine.textContent = '기대 순번: —';
+  clear(outLine);
+  outLine.appendChild(el('span', 'muted', '이탈/충전/복귀 중: —'));
+  clear(cards);
+  clear(map);
+  clear(eventsBody);
+  statusNote.textContent = '서버 재연결을 기다리는 중입니다.';
+}
+
+async function refresh() {
+  try {
+    const res = await fetch('/api/state', { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    connected = true;
+    render(data);
+  } catch (err) {
+    connected = false;
+    showDisconnected();
+  }
+}
+
+document.getElementById('rebase').addEventListener('click', async () => {
+  if (!confirm('현재 로봇이 보고한 순번을 새 기준으로 재설정할까요?')) return;
+  try {
+    const res = await fetch('/api/rebase', { method: 'POST' });
+    const data = await res.json();
+    statusNote.textContent = data.ok ? data.reason : data.reason;
+    await refresh();
+  } catch (err) {
+    showDisconnected();
+    connected = false;
+  }
+});
+
+refresh();
+setInterval(refresh, 500);
+</script>
+</body>
+</html>
