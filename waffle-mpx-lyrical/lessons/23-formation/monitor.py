@@ -18,6 +18,8 @@ from rclpy.executors import SingleThreadedExecutor
 from rclpy.node import Node
 from std_msgs.msg import String
 
+from arena import load_arena
+from battery_alert import battery_alerts
 from formation_config import load as load_config, select as select_names
 from order_check import OrderChecker, valid_report
 
@@ -28,7 +30,7 @@ HTML_PATH = HERE / 'monitor.html'
 STATE_LABEL = {
     'FORMATION': '편대 주행',
     'LEAVING': '이탈 중',
-    'CHARGING': '충전 대기',
+    'CHARGING': '배터리 교체 중',
     'RETURNING': '복귀 중',
 }
 
@@ -86,6 +88,10 @@ class Monitor:
         self.port = port
         self.demo = demo
         self.config = config
+        try:
+            self.arena = {'ok': True, **load_arena()}
+        except ValueError as exc:
+            self.arena = {'ok': False, 'reason': str(exc)}
         self.lock = threading.Lock()
         self.checker = OrderChecker(self.names, grace_s=3.0, stale_s=2.0)
         self.error_count = 0
@@ -270,6 +276,7 @@ class Monitor:
             'expected': result['expected'],
             'expected_text': ' -> '.join(hub(n) for n in result['baseline']),
             'robots': robots,
+            'battery_alerts': battery_alerts(robots, self.config),
             'events': events,
             'config': self.config,
             'demo': self.demo,
@@ -320,6 +327,9 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, HTML_PATH.read_text(encoding='utf-8'), 'text/html; charset=utf-8')
         elif path == '/api/state':
             self._send(200, json.dumps(self.monitor.snapshot(), ensure_ascii=False),
+                       'application/json; charset=utf-8')
+        elif path == '/api/arena':
+            self._send(200, json.dumps(self.monitor.arena, ensure_ascii=False),
                        'application/json; charset=utf-8')
         else:
             self._send(404, '없는 경로입니다.', 'text/plain; charset=utf-8')

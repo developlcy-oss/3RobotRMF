@@ -175,7 +175,7 @@ class OrderCheckerTest(unittest.TestCase):
         self.assertEqual(self.checker.baseline, ['waffle1', 'waffle3'])
         kinds = [ev['kind'] for ev in self.checker.events]
         self.assertIn('이탈 시작', kinds)
-        self.assertIn('충전 대기 도착', kinds)
+        self.assertIn('교체 위치 도착', kinds)
 
 
     def test_leaving_wrong_order_stays_transition_then_fails_after_grace(self):
@@ -315,10 +315,13 @@ class OrderCheckerTest(unittest.TestCase):
         res = self.send('waffle3', 'FORMATION', 2, 'waffle1', None, None, None, None)
         self.assertEqual(res['verdict'], 'PASS')
         self.send('waffle2', 'CHARGING', 0, '', None, None, None, None)
-        self.assertEqual(self.checker.events[-1]['kind'], '충전 대기 도착')
-        self.assertIn('측정값 없음', self.checker.events[-1]['detail'])
+        self.assertEqual(self.checker.events[-1]['kind'], '교체 위치 도착')
+        self.assertEqual(self.checker.events[-1]['detail'],
+                         '배터리 교체 위치 도착 (배터리 측정값 없음)')
         self.send('waffle2', 'RETURNING', 0, '', None, None, None, None)
         self.assertEqual(self.checker.events[-1]['kind'], '복귀 시작')
+        self.assertEqual(self.checker.events[-1]['detail'],
+                         '배터리 교체 후 복귀 시작 (배터리 측정값 없음)')
         self.tick(0.2)
         res = self.send('waffle2', 'FORMATION', 3, 'waffle3', None, None, None, None)
         self.assertEqual(res['verdict'], 'PASS')
@@ -327,6 +330,84 @@ class OrderCheckerTest(unittest.TestCase):
         self.assertEqual(len(joins), 1)
         self.assertIn('측정값 없음', joins[0]['detail'])
         self.assertEqual(joins[0]['verdict'], 'PASS')
+
+
+class FourRobotOrderCheckerTest(unittest.TestCase):
+    def test_four_robot_waffle2_leave_and_rejoin_pass(self):
+        names = ['waffle1', 'waffle2', 'waffle3', 'waffle4']
+        checker = OrderChecker(names, grace_s=3.0, stale_s=2.0)
+        t = 10.0
+        last = {}
+        def send(name, state, order, target, battery=80.0):
+            rep = report(name, state, order, target, battery)
+            self.assertTrue(checker.update(name, rep, t))
+            last[name] = rep
+            return checker.evaluate(t)
+        def tick(seconds):
+            nonlocal t
+            steps = max(1, int(round(seconds / 0.2)))
+            for _ in range(steps):
+                t += seconds / steps
+                for name, rep in last.items():
+                    checker.update(name, rep, t)
+            return checker.evaluate(t)
+
+        send('waffle1', 'FORMATION', 1, '', 90.0)
+        send('waffle2', 'FORMATION', 2, 'waffle1', 45.0)
+        send('waffle3', 'FORMATION', 3, 'waffle2', 88.0)
+        send('waffle4', 'FORMATION', 4, 'waffle3', 87.0)
+        self.assertEqual(checker.evaluate(t)['verdict'], 'PASS')
+
+        tick(0.2)
+        send('waffle2', 'LEAVING', 0, '', 29.5)
+        tick(0.2)
+        send('waffle3', 'FORMATION', 2, 'waffle1', 88.0)
+        send('waffle4', 'FORMATION', 3, 'waffle3', 87.0)
+        self.assertEqual(checker.baseline, ['waffle1', 'waffle3', 'waffle4'])
+        tick(3.5)
+        send('waffle2', 'CHARGING', 0, '', 28.0)
+        send('waffle2', 'RETURNING', 0, '', 95.0)
+        tick(0.2)
+        res = send('waffle2', 'FORMATION', 4, 'waffle4', 95.0)
+        self.assertEqual(checker.baseline, ['waffle1', 'waffle3', 'waffle4', 'waffle2'])
+        self.assertEqual(res['verdict'], 'PASS')
+
+    def test_four_robot_wrong_order_after_rejoin_fails(self):
+        names = ['waffle1', 'waffle2', 'waffle3', 'waffle4']
+        checker = OrderChecker(names, grace_s=3.0, stale_s=2.0)
+        t = 10.0
+        last = {}
+        def send(name, state, order, target, battery=80.0):
+            rep = report(name, state, order, target, battery)
+            self.assertTrue(checker.update(name, rep, t))
+            last[name] = rep
+            return checker.evaluate(t)
+        def tick(seconds):
+            nonlocal t
+            steps = max(1, int(round(seconds / 0.2)))
+            for _ in range(steps):
+                t += seconds / steps
+                for name, rep in last.items():
+                    checker.update(name, rep, t)
+            return checker.evaluate(t)
+
+        send('waffle1', 'FORMATION', 1, '', 90.0)
+        send('waffle2', 'FORMATION', 2, 'waffle1', 45.0)
+        send('waffle3', 'FORMATION', 3, 'waffle2', 88.0)
+        send('waffle4', 'FORMATION', 4, 'waffle3', 87.0)
+        tick(0.2)
+        send('waffle2', 'LEAVING', 0, '', 29.5)
+        send('waffle3', 'FORMATION', 2, 'waffle1', 88.0)
+        send('waffle4', 'FORMATION', 3, 'waffle3', 87.0)
+        send('waffle2', 'CHARGING', 0, '', 25.0)
+        send('waffle2', 'RETURNING', 0, '', 95.0)
+        tick(0.2)
+        # 잘못된 순번: 모두 원래 순번으로 보고
+        send('waffle2', 'FORMATION', 2, 'waffle1', 95.0)
+        send('waffle3', 'FORMATION', 3, 'waffle2', 88.0)
+        send('waffle4', 'FORMATION', 4, 'waffle3', 87.0)
+        res = tick(3.5)
+        self.assertEqual(res['verdict'], 'FAIL')
 
 
 class FourRobotOrderCheckerTest(unittest.TestCase):
@@ -426,6 +507,66 @@ class RestartEventTest(unittest.TestCase):
         send('waffle2', 'CHARGING', 0, '', 3.2)
         self.assertEqual(len(checker.events), before)
         self.assertEqual(checker.baseline, ['waffle1', 'waffle3'])
+
+
+    def test_leaving_wrong_order_stays_transition_then_fails_after_grace(self):
+        self.tick(0.2)
+        self.send('waffle2', 'LEAVING', 0, '', 29.5)
+        self.tick(0.2)
+        res = self.send('waffle3', 'FORMATION', 7, 'waffle1', 88.0)
+        self.assertEqual(res['verdict'], 'TRANSITION')
+        res = self.tick(3.5)
+        self.assertEqual(res['verdict'], 'FAIL')
+        self.assertIn('waffle3: 기대 2번 / 실제 7번', res['reason'])
+
+    def test_leaving_robot_keeps_pre_leave_value_beyond_grace_stays_transition(self):
+        self.tick(0.2)
+        res = self.send('waffle2', 'LEAVING', 2, 'waffle1', 29.5)
+        self.assertEqual(res['verdict'], 'TRANSITION')
+        res = self.tick(5.2)
+        self.assertEqual(res['verdict'], 'TRANSITION')
+        self.assertIn('이탈 진행 중', res['reason'])
+
+    def test_wrong_join_releave_becomes_unconfirmed_and_stays_unconfirmed(self):
+        self.tick(0.2)
+        self.send('waffle2', 'LEAVING', 0, '', 29.5)
+        self.tick(0.2)
+        self.send('waffle3', 'FORMATION', 2, 'waffle1', 88.0)
+        self.send('waffle2', 'CHARGING', 0, '', 25.0)
+        self.send('waffle2', 'RETURNING', 0, '', 95.0)
+        self.tick(0.2)
+        res = self.send('waffle2', 'FORMATION', 2, 'waffle1', 95.0)
+        self.assertEqual(res['verdict'], 'TRANSITION')
+        self.tick(1.0)
+        res = self.send('waffle2', 'LEAVING', 0, '', 94.0)
+        self.assertEqual(res['verdict'], 'TRANSITION')
+        joins = [ev for ev in self.checker.events if ev['kind'] == '합류']
+        self.assertEqual(len(joins), 1)
+        self.assertEqual(joins[0]['verdict'], '미확정')
+        res = self.tick(0.2)
+        res = self.send('waffle3', 'FORMATION', 2, 'waffle1', 88.0)
+        res = self.tick(3.5)
+        self.assertEqual(res['verdict'], 'PASS')
+        joins = [ev for ev in self.checker.events if ev['kind'] == '합류']
+        self.assertEqual(len(joins), 1)
+        self.assertEqual(joins[0]['verdict'], '미확정')
+
+    def test_two_robots_leave_back_to_back_and_reports_follow_each_step(self):
+        self.tick(0.2)
+        self.send('waffle1', 'LEAVING', 0, '', 29.0)
+        self.tick(0.2)
+        res = self.send('waffle2', 'FORMATION', 1, '', 44.0)
+        self.assertEqual(res['verdict'], 'TRANSITION')
+        res = self.send('waffle3', 'FORMATION', 2, 'waffle2', 86.0)
+        self.assertEqual(res['verdict'], 'TRANSITION')
+        self.send('waffle2', 'LEAVING', 0, '', 28.0)
+        self.tick(0.2)
+        res = self.send('waffle3', 'FORMATION', 1, '', 86.0)
+        self.assertEqual(res['verdict'], 'TRANSITION')
+        self.tick(3.5)
+        res = self.checker.evaluate(self.t)
+        self.assertEqual(res['verdict'], 'PASS')
+        self.assertEqual(self.checker.baseline, ['waffle3'])
 
 
 if __name__ == '__main__':

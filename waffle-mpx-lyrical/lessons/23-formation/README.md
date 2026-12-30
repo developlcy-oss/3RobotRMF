@@ -63,11 +63,16 @@ bash run.bash demo --robots 3         # 모의 로봇 3대 + 모니터
 bash run.bash demo --leaver 1          # 선두(1호기) 이탈: 복귀 뒤 2,3,4,1
 bash run.bash demo --speed 4 --fault wrong-order
 bash run.bash demo --fault dropout
+bash run.bash demo --fault low-battery   # 이탈하지 않는 로봇의 배터리가 내려가 경고가 뜬다
 bash run.bash live                    # 실물 로봇 도메인 구독(읽기 전용)
 NO_BROWSER=1 bash run.bash demo       # 브라우저를 열지 않음
 ```
 
 모니터 주소: `http://127.0.0.1:3023` (루프백만 바인드). 모니터는 명령을 발행하지 않는다.
+
+- **지도:** `../19-open-rmf/lab_arena.yaml`과 `maps/arena_1216_final.yaml`에서 벽, 주행 경로, 출발·배터리 교체 위치를 읽는다. 로봇의 노란 띠가 정면이다. 지도 파일은 모니터를 시작할 때 한 번 읽는다.
+- **배터리 경고:** 순번 판정과 따로 표시한다. 주황은 `leave_battery_pct` 이하인데 아직 편대에 있는 로봇, 빨강은 모터 전원 차단 전압(`motor_cutoff_v`, 약 27.8 %) 이하인 로봇이다. 배터리 교체 중인 로봇은 제외한다.
+- **모의 로봇:** 실제 주행 경로를 돌고 자기 출발 위치에서 배터리를 교체한다. 벽과 다른 로봇을 피하는 Nav2 주행을 재현한 것은 아니다.
 
 ## Pi 실행
 
@@ -127,4 +132,4 @@ ros2 topic pub --once -w 1 /formation/set_state std_msgs/msg/String "{data: LEAV
 - 이탈/복귀 자동 명령과 간격 제어는 없다.
 - 3대/4대가 동시에 모두 재시작하면 초기 순번으로 돌아간다.
 - 배터리 변환식(`battery_empty_v: 10.5`, `battery_full_v: 12.3`, `motor_cutoff_v: 11.0`)은 OpenCR `turtlebot3_ros2` 펌웨어 기준이다. 매니퓰레이터 펌웨어 동일성은 실물 미검증이다.
-- 설정값(`config/formation.yaml`)은 임시값이다. `leave_battery_pct: 40`은 30 %가 11.04 V라 충전 위치 도착 전 모터가 꺼질 수 있기 때문이다.
+- 설정값(`config/formation.yaml`)은 임시값이다. `leave_battery_pct: 40`은 30 %가 11.04 V라 배터리 교체 위치 도착 전 모터가 꺼질 수 있기 때문이다.

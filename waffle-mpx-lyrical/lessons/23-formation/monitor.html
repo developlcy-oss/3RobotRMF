@@ -14,10 +14,12 @@
     --muted: #9aabc4;
     --pass: #2ecc71;
     --fail: #ff5c6c;
+    --warn: #ffa94d;
     --trans: #f5c542;
     --unknown: #8a99ae;
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body {
     margin: 0;
     background: var(--bg);
@@ -55,6 +57,25 @@
   #banner.unknown #verdict-text, #banner.disconnected #verdict-text { color: #c2ccd9; }
   #verdict-reason { flex: 1; font-size: 13px; color: var(--text); }
   #banner-meta { text-align: right; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  #battery-alert {
+    margin-top: 10px;
+    padding: 8px 14px;
+    border: 2px solid var(--unknown);
+    border-radius: 10px;
+    background: #262d3a;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 12px;
+  }
+  #battery-alert.critical { border-color: var(--fail); background: #461a1e; }
+  #battery-alert.low { border-color: var(--warn); background: #3d2d1b; }
+  #battery-alert.unknown { border-color: var(--unknown); background: #262d3a; }
+  #battery-title { font-size: 15px; font-weight: 800; }
+  #battery-alert.critical #battery-title { color: #ff9aa5; }
+  #battery-alert.low #battery-title { color: #ffc78a; }
+  #battery-alert.unknown #battery-title { color: #c2ccd9; }
+  #battery-texts { flex: 1; font-size: 13px; }
   #formation { margin-top: 10px; padding: 10px 14px; min-height: 168px; }
   .section-title { font-size: 13px; font-weight: 700; color: var(--muted); margin-bottom: 8px; }
   .direction { color: var(--pass); font-weight: 700; }
@@ -69,6 +90,7 @@
     text-align: center;
   }
   .slot.mismatch { border-color: var(--fail); background: #3a2029; }
+  .slot.changing { border-color: var(--trans); background: #38301a; }
   .slot-order { font-size: 18px; font-weight: 800; color: #ffe08a; }
   .slot-name { font-size: 14px; font-weight: 700; }
   .slot-sub { font-size: 11px; color: var(--muted); }
@@ -94,8 +116,10 @@
     padding: 2px 9px;
     font-size: 12px;
   }
-  #cards { margin-top: 10px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  #cards { --card-cols: 3; margin-top: 10px; display: grid; grid-template-columns: repeat(var(--card-cols), minmax(0, 1fr)); gap: 10px; }
   .card { padding: 10px 10px; min-height: 232px; min-width: 0; }
+  .card.bat-critical { border-color: var(--fail); }
+  .card.bat-low { border-color: var(--warn); }
   .card-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
   .hub-title { font-size: 18px; font-weight: 800; }
   .badge { font-size: 11px; padding: 1px 7px; border-radius: 10px; border: 1px solid var(--line); color: var(--muted); }
@@ -104,6 +128,7 @@
   .order-line { margin-top: 8px; display: flex; align-items: baseline; gap: 8px; }
   .order-now { font-size: 22px; font-weight: 800; }
   .order-now.bad { color: var(--fail); }
+  .order-now.changing { color: var(--trans); }
   .order-exp { font-size: 13px; color: var(--muted); }
   .kv { display: flex; justify-content: space-between; font-size: 12px; margin-top: 4px; }
   .kv .k { color: var(--muted); }
@@ -126,13 +151,20 @@
     width: 2px;
     background: #ff9aa5;
   }
-  #lower { margin-top: 10px; display: grid; grid-template-columns: 1fr 1.35fr; gap: 10px; }
-  .lower-panel { padding: 10px 12px; }
-  #map { width: 100%; height: 220px; display: block; background: #0c1320; border-radius: 6px; }
+  #lower { margin-top: 10px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: 10px; align-items: stretch; }
+  .lower-panel { padding: 10px 12px; min-width: 0; }
+  #map-panel, #events-panel { display: flex; flex-direction: column; min-height: 0; }
+  #events-panel { height: var(--events-h, auto); }
+  #map { width: 100%; height: auto; display: block; background: #0c1320; border-radius: 6px; }
+  #map-error { font-size: 13px; padding: 14px 4px; }
+  #map-note div { font-size: 12px; margin-top: 3px; color: var(--muted); }
+  #map-note div.bad { color: var(--fail); }
+  #map-legend { margin-top: 6px; font-size: 11px; }
+  #events-wrap { overflow-y: auto; flex: 1; min-height: 0; }
   #events { width: 100%; border-collapse: collapse; font-size: 12px; }
   #events th, #events td { padding: 5px 6px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
-  #events th { color: var(--muted); font-weight: 700; }
-  #events td.detail-cell { color: var(--muted); font-size: 11px; }
+  #events th { color: var(--muted); font-weight: 700; position: sticky; top: 0; background: var(--panel); }
+  #events td.detail-cell { color: var(--muted); font-size: 11px; word-break: break-word; }
   .v-pass { color: #7bf1a8; font-weight: 700; }
   .v-fail { color: #ff9aa5; font-weight: 700; }
   .v-wait { color: #ffe08a; }
@@ -149,6 +181,12 @@
   }
   button:hover { background: #2f5285; }
   #status-note { font-size: 12px; color: var(--muted); }
+  @media (max-width: 899px) {
+    #lower { grid-template-columns: 1fr; }
+    #cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #events-panel { height: auto; }
+    #events-wrap { max-height: 320px; }
+  }
 </style>
 </head>
 <body>
@@ -158,6 +196,11 @@
   <div id="banner-meta"></div>
 </div>
 
+<section id="battery-alert" role="alert" hidden>
+  <span id="battery-title"></span>
+  <span id="battery-texts"></span>
+</section>
+
 <section id="formation" class="panel">
   <div class="section-title row between">
     <span>편대 배치 (실제 보고 순번)</span>
@@ -165,22 +208,27 @@
   </div>
   <div id="slots"></div>
   <div id="expected-line">기대 순번: 계산 중</div>
-  <div id="out-line"><span class="muted">이탈/충전/복귀 중: 없음</span></div>
+  <div id="out-line"><span class="muted">이탈/교체/복귀 중: 없음</span></div>
 </section>
 
 <section id="cards"></section>
 
 <section id="lower">
-  <div class="lower-panel panel">
+  <div class="lower-panel panel" id="map-panel">
     <div class="section-title">위에서 본 위치 지도 (m)</div>
-    <svg id="map" viewBox="-5.5 -5.5 11 11" preserveAspectRatio="xMidYMid meet"></svg>
+    <svg id="map" preserveAspectRatio="xMidYMid meet"></svg>
+    <div id="map-error" class="muted" hidden></div>
+    <div id="map-note"></div>
+    <div id="map-legend" class="muted" hidden>노란 띠 = 정면, 점선 = 주행 경로, 점선 네모 = 출발·배터리 교체 위치</div>
   </div>
-  <div class="lower-panel panel">
+  <div class="lower-panel panel" id="events-panel">
     <div class="section-title">이벤트 (최신이 위)</div>
-    <table id="events">
-      <thead><tr><th>시각</th><th>기체</th><th>내용</th><th>배터리</th><th>순번</th><th>순번 판정</th></tr></thead>
-      <tbody id="events-body"></tbody>
-    </table>
+    <div id="events-wrap">
+      <table id="events">
+        <thead><tr><th>시각</th><th>기체</th><th>내용</th><th>배터리</th><th>순번</th><th>순번 판정</th></tr></thead>
+        <tbody id="events-body"></tbody>
+      </table>
+    </div>
   </div>
 </section>
 
@@ -199,18 +247,34 @@ const VERDICT = {
   TRANSITION: ['transition', '순번 변경 중'],
   UNKNOWN: ['unknown', '판정 불가'],
 };
+const ALERT_TITLE = {
+  critical: '배터리 위험',
+  low: '배터리 부족',
+  unknown: '배터리 확인 필요',
+};
 const banner = document.getElementById('banner');
 const verdictText = document.getElementById('verdict-text');
 const verdictReason = document.getElementById('verdict-reason');
 const bannerMeta = document.getElementById('banner-meta');
+const batteryAlert = document.getElementById('battery-alert');
+const batteryTitle = document.getElementById('battery-title');
+const batteryTexts = document.getElementById('battery-texts');
 const slots = document.getElementById('slots');
 const expectedLine = document.getElementById('expected-line');
 const outLine = document.getElementById('out-line');
 const cards = document.getElementById('cards');
+const mapPanel = document.getElementById('map-panel');
+const eventsPanel = document.getElementById('events-panel');
 const map = document.getElementById('map');
+const mapError = document.getElementById('map-error');
+const mapNote = document.getElementById('map-note');
+const mapLegend = document.getElementById('map-legend');
 const eventsBody = document.getElementById('events-body');
 const statusNote = document.getElementById('status-note');
 let connected = false;
+let arena = null;
+let arenaError = '지도 정보를 읽는 중입니다.';
+let lastAlertKey = null;
 
 function el(tag, cls, text) {
   const node = document.createElement(tag);
@@ -235,6 +299,26 @@ function renderBanner(data) {
   verdictText.textContent = label;
   verdictReason.textContent = data.reason || '';
   bannerMeta.textContent = `${data.wall || ''}${data.demo ? ' · 모의 표시' : ''} · 수신 오류 ${data.error_count || 0}건`;
+}
+
+function renderBatteryAlert(data) {
+  const alerts = data.battery_alerts || [];
+  if (!alerts.length) {
+    if (!batteryAlert.hidden) batteryAlert.hidden = true;
+    lastAlertKey = '';
+    return;
+  }
+  const level = alerts.some(a => a.level === 'critical') ? 'critical'
+    : alerts.some(a => a.level === 'low') ? 'low' : 'unknown';
+  const title = ALERT_TITLE[level];
+  const texts = alerts.map(a => a.text).join(' · ');
+  const key = `${level}|${texts}`;
+  if (key === lastAlertKey && !batteryAlert.hidden) return;
+  batteryAlert.className = level;
+  batteryAlert.hidden = false;
+  batteryTitle.textContent = title;
+  batteryTexts.textContent = texts;
+  lastAlertKey = key;
 }
 
 function renderFormation(data) {
@@ -264,7 +348,7 @@ function renderFormation(data) {
       }
       const expected = data.expected[r.name];
       const bad = r.order !== null && (!expected || r.order !== expected.order || r.target !== expected.target);
-      const slot = el('div', 'slot' + (bad ? ' mismatch' : ''));
+      const slot = el('div', 'slot' + (bad ? (data.verdict === 'TRANSITION' ? ' changing' : ' mismatch') : ''));
       slot.appendChild(el('div', 'slot-order', r.order === null ? '미정' : `${r.order}번`));
       slot.appendChild(el('div', 'slot-name', r.hub));
       slot.appendChild(el('div', 'slot-sub', r.name));
@@ -276,7 +360,7 @@ function renderFormation(data) {
 
   clear(outLine);
   const outside = Object.values(byName).filter(r => !r.fresh || r.state !== 'FORMATION' || r.order === 0);
-  outLine.appendChild(el('span', 'muted', '이탈/충전/복귀 중:'));
+  outLine.appendChild(el('span', 'muted', '이탈/교체/복귀 중:'));
   if (!outside.length) {
     outLine.appendChild(el('span', 'muted', '없음'));
   } else {
@@ -290,10 +374,15 @@ function renderFormation(data) {
 function renderCards(data) {
   clear(cards);
   const count = Object.keys(data.robots || {}).length;
-  cards.style.gridTemplateColumns = `repeat(${Math.max(1, count)}, minmax(0, 1fr))`;
+  cards.style.setProperty('--card-cols', Math.max(1, count));
   const leave = Number(data.config.leave_battery_pct);
+  const levels = {};
+  (data.battery_alerts || []).forEach(a => {
+    if (a.level === 'critical' || a.level === 'low') levels[a.name] = a.level;
+  });
   Object.values(data.robots).forEach(r => {
-    const card = el('div', 'card panel');
+    const batLevel = levels[r.hub];
+    const card = el('div', 'card panel' + (batLevel ? ` bat-${batLevel}` : ''));
     const head = el('div', 'card-head');
     head.appendChild(el('span', 'hub-title', r.hub));
     const badges = el('span', 'row');
@@ -308,7 +397,7 @@ function renderCards(data) {
       (r.order !== expected.order || r.target !== expected.target);
     const orderNowText = !r.fresh ? '—' : (r.order === null ? '미정' : (r.order > 0 ? `${r.order}번` : '편대 밖'));
     const orderLine = el('div', 'order-line');
-    orderLine.appendChild(el('span', 'order-now' + (orderBad ? ' bad' : ''), orderNowText));
+    orderLine.appendChild(el('span', 'order-now' + (orderBad ? (data.verdict === 'TRANSITION' ? ' changing' : ' bad') : ''), orderNowText));
     orderLine.appendChild(el('span', 'order-exp',
       `/ 기대 ${!expected ? '—' : (expected.order ? `${expected.order}번` : '편대 밖')}`));
     card.appendChild(orderLine);
@@ -325,8 +414,9 @@ function renderCards(data) {
       r.battery_pct === null || r.battery_pct === undefined ? '측정값 없음' : `${fmt(r.battery_pct)}%`));
     bat.appendChild(batLine);
     const bar = el('div', 'bar');
-    const pct = r.battery_pct === null ? 0 : Math.max(0, Math.min(100, r.battery_pct));
-    const cls = pct < leave ? 'bar-fill critical' : (pct < leave + 10 ? 'bar-fill low' : 'bar-fill');
+    const pct = r.battery_pct === null || r.battery_pct === undefined ? 0
+      : Math.max(0, Math.min(100, r.battery_pct));
+    const cls = pct <= leave ? 'bar-fill critical' : (pct < leave + 10 ? 'bar-fill low' : 'bar-fill');
     const fill = el('div', cls);
     fill.style.width = `${pct}%`;
     bar.appendChild(fill);
@@ -362,57 +452,170 @@ function renderCards(data) {
   });
 }
 
-function renderMap(data) {
-  clear(map);
-  for (const v of [-4, -2, 0, 2, 4]) {
-    map.appendChild(svgEl('line', {
-      x1: v, y1: -5.5, x2: v, y2: 5.5, stroke: '#213047', 'stroke-width': 0.02,
-    }));
-    map.appendChild(svgEl('line', {
-      x1: -5.5, y1: v, x2: 5.5, y2: v, stroke: '#213047', 'stroke-width': 0.02,
-    }));
-    map.appendChild(svgEl('text', {
-      x: v + 0.08, y: -0.14, fill: '#63778f', 'font-size': 0.34,
-    }, v));
-    map.appendChild(svgEl('text', {
-      x: 0.12, y: v - 0.1, fill: '#63778f', 'font-size': 0.34,
-    }, v === 0 ? '' : -v));
-  }
-  if (data.demo) {
-    map.appendChild(svgEl('circle', {
-      cx: 0, cy: 0, r: 2, fill: 'none', stroke: '#355074',
-      'stroke-width': 0.03, 'stroke-dasharray': '0.18 0.12',
-    }));
-    map.appendChild(svgEl('text', { x: 0.15, y: -2.15, fill: '#5d7799', 'font-size': 0.32 }, '궤도 반경 2 m'));
-  }
+function syncLowerHeight() {
+  if (window.innerWidth < 900 || !arena || map.hidden) return;
+  const h = Math.ceil(mapPanel.getBoundingClientRect().height);
+  if (h > 0) eventsPanel.style.setProperty('--events-h', `${h}px`);
+}
 
-  const hasPos = r => Boolean(r && r.fresh
-    && typeof r.x === 'number' && typeof r.y === 'number'
-    && Number.isFinite(r.x) && Number.isFinite(r.y));
-  const robots = Object.values(data.robots);
-  const baseline = data.baseline || [];
-  for (let i = 1; i < baseline.length; i++) {
-    const a = data.robots[baseline[i - 1]];
-    const b = data.robots[baseline[i]];
-    if (hasPos(a) && hasPos(b)) {
-      map.appendChild(svgEl('line', {
-        x1: a.x, y1: -a.y, x2: b.x, y2: -b.y,
-        stroke: '#5b8cc4', 'stroke-width': 0.04,
+function showMapError(reason) {
+  const text = reason || '지도 정보를 읽을 수 없습니다.';
+  if (!map.hidden) map.hidden = true;
+  if (mapError.hidden || mapError.textContent !== text) mapError.textContent = text;
+  mapError.hidden = false;
+  mapLegend.hidden = true;
+  if (mapNote.textContent) clear(mapNote);
+  eventsPanel.style.removeProperty('--events-h');
+}
+
+function showMapOk() {
+  if (map.hidden) map.hidden = false;
+  if (!mapError.hidden) mapError.hidden = true;
+  if (mapLegend.hidden) mapLegend.hidden = false;
+  syncLowerHeight();
+}
+
+function buildStaticMap() {
+  clear(map);
+  const [xmin, ymin, xmax, ymax] = arena.bounds;
+  const pad = 0.15;
+  const w = xmax - xmin + 2 * pad;
+  const h = ymax - ymin + 2 * pad;
+  map.setAttribute('viewBox', `${xmin - pad} ${-(ymax + pad)} ${w} ${h}`);
+  map.style.aspectRatio = `${w} / ${h}`;
+
+  const layer = svgEl('g', { id: 'map-static' });
+  (arena.walls || []).forEach(([x, y, ww, hh]) => {
+    layer.appendChild(svgEl('rect', {
+      x, y: -y - hh, width: ww, height: hh,
+      fill: '#8896a8', stroke: '#a3b1c2', 'stroke-width': 0.012,
+    }));
+  });
+  const ring = arena.ring || [];
+  if (ring.length) {
+    const pts = ring.map(([x, y]) => `${x},${-y}`)
+      .concat(`${ring[0][0]},${-ring[0][1]}`).join(' ');
+    layer.appendChild(svgEl('polyline', {
+      points: pts, fill: 'none', stroke: '#5b8cc4', 'stroke-width': 0.035,
+      'stroke-dasharray': '0.12 0.09',
+    }));
+  }
+  Object.entries(arena.homes || {}).forEach(([key, [x, y]]) => {
+    const num = key.replace(/\D/g, '');
+    layer.appendChild(svgEl('rect', {
+      x: x - 0.165, y: -y - 0.16, width: 0.33, height: 0.32,
+      fill: 'none', stroke: '#f0f4fa', 'stroke-width': 0.025,
+      'stroke-dasharray': '0.07 0.05',
+    }));
+    const right = x < (xmin + xmax) / 2;
+    layer.appendChild(svgEl('text', {
+      x: x + (right ? 0.22 : -0.22), y: -y + 0.05,
+      fill: '#dbe6f5', 'font-size': 0.12, 'font-weight': 700,
+      'text-anchor': right ? 'start' : 'end',
+    }, `${num}호기 자리`));
+  });
+  Object.values(arena.goals || {}).forEach(([x, y]) => {
+    layer.appendChild(svgEl('circle', {
+      cx: x, cy: -y, r: 0.06, fill: '#7bf1a8', 'fill-opacity': 0.8,
+    }));
+  });
+  map.appendChild(layer);
+  map.appendChild(svgEl('g', { id: 'map-robots' }));
+  showMapOk();
+}
+
+function addNote(text, bad) {
+  mapNote.appendChild(el('div', bad ? 'bad' : '', text));
+}
+
+function drawRobot(layer, r, data, levels) {
+  const expected = data.expected[r.name];
+  const orderBad = r.order !== null && r.order !== undefined && expected &&
+    (r.order !== expected.order || r.target !== expected.target);
+  const level = levels[r.hub];
+  const fill = orderBad ? (data.verdict === 'TRANSITION' ? '#f5c542' : '#ff5c6c') : (level === 'low' ? '#ffa94d' : '#2ecc71');
+  const num = (r.hub || r.name || '').replace(/\D/g, '');
+  const sx = r.x;
+  const sy = -r.y;
+  const yaw = Number(r.yaw);
+  const hasYaw = r.yaw !== null && r.yaw !== undefined && Number.isFinite(yaw);
+  const g = hasYaw
+    ? svgEl('g', { transform: `translate(${sx} ${sy}) rotate(${-yaw * 180 / Math.PI})` })
+    : svgEl('g', { transform: `translate(${sx} ${sy})` });
+
+  if (hasYaw) {
+    g.appendChild(svgEl('rect', {
+      x: -0.205, y: -0.16, width: 0.33, height: 0.32,
+      fill, stroke: '#0d1420', 'stroke-width': 0.02,
+    }));
+    if (level === 'critical') {
+      g.appendChild(svgEl('rect', {
+        x: -0.215, y: -0.17, width: 0.34, height: 0.34,
+        fill: 'none', stroke: '#ff5c6c', 'stroke-width': 0.045,
       }));
     }
-  }
-  robots.forEach(r => {
-    if (!hasPos(r)) return;
-    const expected = data.expected[r.name];
-    const bad = r.order !== null && expected && (r.order !== expected.order || r.target !== expected.target);
-    map.appendChild(svgEl('circle', {
-      cx: r.x, cy: -r.y, r: 0.24,
-      fill: bad ? '#ff5c6c' : '#2ecc71', stroke: '#0d1420', 'stroke-width': 0.05,
+    g.appendChild(svgEl('rect', {
+      x: 0.065, y: -0.16, width: 0.06, height: 0.32, fill: '#f5c542',
+      stroke: '#0d1420', 'stroke-width': 0.015,
     }));
-    map.appendChild(svgEl('text', {
-      x: r.x + 0.32, y: -r.y + 0.12, fill: '#e8eef8', 'font-size': 0.42, 'font-weight': 700,
-    }, r.hub));
+    g.appendChild(svgEl('text', {
+      x: 0, y: 0, fill: '#0d1420', 'font-size': 0.17, 'font-weight': 800,
+      'text-anchor': 'middle', 'dominant-baseline': 'central',
+      transform: `rotate(${yaw * 180 / Math.PI})`,
+    }, num));
+  } else {
+    g.appendChild(svgEl('circle', {
+      cx: 0, cy: 0, r: 0.2, fill,
+      stroke: level === 'critical' ? '#ff5c6c' : '#0d1420',
+      'stroke-width': level === 'critical' ? 0.05 : 0.02,
+    }));
+    g.appendChild(svgEl('text', {
+      x: 0, y: 0, fill: '#0d1420', 'font-size': 0.17, 'font-weight': 800,
+      'text-anchor': 'middle', 'dominant-baseline': 'central',
+    }, num));
+  }
+  layer.appendChild(g);
+  const right = sx < (arena.bounds[0] + arena.bounds[2]) / 2;
+  layer.appendChild(svgEl('text', {
+    x: sx + (right ? 0.28 : -0.28), y: sy + 0.05,
+    fill: '#e8eef8', 'font-size': 0.14, 'font-weight': 700,
+    'text-anchor': right ? 'start' : 'end',
+  }, r.hub));
+}
+
+function renderMap(data) {
+  if (!arena || arena.ok === false) {
+    showMapError(arenaError);
+    return;
+  }
+  showMapOk();
+  const layer = document.getElementById('map-robots');
+  if (!layer) return;
+  clear(layer);
+  clear(mapNote);
+  const [xmin, ymin, xmax, ymax] = arena.bounds;
+  const levels = {};
+  (data.battery_alerts || []).forEach(a => {
+    if (a.level === 'critical' || a.level === 'low') levels[a.name] = a.level;
   });
+  Object.values(data.robots || {}).forEach(r => {
+    if (!r.fresh) {
+      addNote(`${r.hub}: 통신 두절, 위치 모름`, true);
+      return;
+    }
+    const hasPos = typeof r.x === 'number' && typeof r.y === 'number'
+      && Number.isFinite(r.x) && Number.isFinite(r.y);
+    if (!hasPos) {
+      addNote(`${r.hub}: 위치 추정 없음`, false);
+      return;
+    }
+    if (r.x < xmin || r.x > xmax || r.y < ymin || r.y > ymax) {
+      addNote(`${r.hub}: 지도 밖 (${fmt(r.x, 2)}, ${fmt(r.y, 2)})`, true);
+      return;
+    }
+    drawRobot(layer, r, data, levels);
+  });
+  syncLowerHeight();
 }
 
 function renderEvents(data) {
@@ -436,6 +639,7 @@ function renderEvents(data) {
 
 function render(data) {
   renderBanner(data);
+  renderBatteryAlert(data);
   renderFormation(data);
   renderCards(data);
   renderMap(data);
@@ -447,14 +651,34 @@ function showDisconnected() {
   verdictText.textContent = '모니터 서버 연결 끊김';
   verdictReason.textContent = '관제 서버와 연결이 끊겨 이전 판정을 표시하지 않습니다.';
   bannerMeta.textContent = '';
+  batteryAlert.hidden = true;
+  lastAlertKey = null;
   clear(slots);
   expectedLine.textContent = '기대 순번: —';
   clear(outLine);
-  outLine.appendChild(el('span', 'muted', '이탈/충전/복귀 중: —'));
+  outLine.appendChild(el('span', 'muted', '이탈/교체/복귀 중: —'));
   clear(cards);
-  clear(map);
+  showMapError('모니터 서버와 연결이 끊겼습니다.');
   clear(eventsBody);
   statusNote.textContent = '서버 재연결을 기다리는 중입니다.';
+}
+
+async function loadArena() {
+  try {
+    const res = await fetch('/api/arena', { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    if (data.ok) {
+      arena = data;
+      arenaError = null;
+      buildStaticMap();
+      return;
+    }
+    arenaError = data.reason || '지도 정보를 읽을 수 없습니다.';
+  } catch (err) {
+    arenaError = '지도 정보를 가져오지 못했습니다.';
+  }
+  showMapError(arenaError);
 }
 
 async function refresh() {
@@ -482,7 +706,10 @@ document.getElementById('rebase').addEventListener('click', async () => {
     connected = false;
   }
 });
+window.addEventListener('resize', syncLowerHeight);
 
+loadArena();
+setInterval(() => { if (!arena) loadArena(); }, 3000);
 refresh();
 setInterval(refresh, 500);
 </script>
