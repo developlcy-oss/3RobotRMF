@@ -6,6 +6,7 @@ import time
 
 from action_msgs.msg import GoalStatus, GoalStatusArray
 from nav2_msgs.action import NavigateToPose
+from nav2_msgs.msg import SpeedLimit
 from rclpy.action import ActionClient
 from rclpy.context import Context
 from rclpy.executors import SingleThreadedExecutor
@@ -26,6 +27,7 @@ class Nav2Robot:
         self.buffer = Buffer(node=self.node)
         self.listener = TransformListener(self.buffer, self.node)
         self.client = ActionClient(self.node, NavigateToPose, '/navigate_to_pose')
+        self.speed_limit = self.node.create_publisher(SpeedLimit, '/speed_limit', 10)
         self.active_goals = False
         self.node.create_subscription(GoalStatusArray, '/navigate_to_pose/_action/status',
                                       self.status, qos_profile_action_status_default)
@@ -64,6 +66,10 @@ class Nav2Robot:
         self.pose = (p.x, p.y, yaw)
         if not all(map(math.isfinite, self.pose)):
             raise RuntimeError(f'domain {self.domain}: non-finite TF')
+
+    def limit(self, percent):
+        """nav2.yaml의 최고 속도에 대한 비율(%). 0이면 제한을 푼다."""
+        self.speed_limit.publish(SpeedLimit(percentage=True, speed_limit=float(percent)))
 
     @property
     def busy(self):

@@ -2,6 +2,7 @@
 
 import argparse
 from contextlib import ExitStack
+import json
 import math
 import os
 from pathlib import Path
@@ -13,6 +14,7 @@ import rclpy
 from rclpy.signals import SignalHandlerOptions
 import rmf_adapter
 import rmf_adapter.easy_full_control as easy
+from std_msgs.msg import String
 import yaml
 
 from mock_robot import MockRobot
@@ -71,6 +73,49 @@ def load_homes(path):
     return points[:4]
 
 
+class FormationHint:
+    """23-formation/formation_task.py가 2 Hz로 보내는 값. 그 노드가 없으면 아무 영향도 없다.
+
+    speed: 로봇별 속도 비율(%), parked: 충전 위치에 세워 둔 로봇, soc: 배터리 잔량(0~1)
+    """
+
+    def __init__(self, node, names):
+        self.names = set(names)
+        self.speed, self.parked, self.soc = {}, set(), {}
+        self.received = None
+        node.create_subscription(String, '/formation/fleet_hint', self.update, 10)
+
+    def update(self, msg):
+        try:
+            data = json.loads(msg.data)
+            speed = {n: float(v) for n, v in data['speed'].items() if n in self.names}
+            soc = {n: float(v) for n, v in data['soc'].items() if n in self.names}
+            parked = self.names.intersection(data['parked'])
+        except (ValueError, TypeError, KeyError, AttributeError) as exc:
+            print(f'/formation/fleet_hint 형식 오류: {exc}', flush=True)
+            return
+        if (all(20 <= v <= 100 for v in speed.values())
+                and all(0 <= v <= 1 for v in soc.values())):
+            self.speed, self.parked, self.soc = speed, parked, soc
+            self.received = time.monotonic()
+
+    def apply(self, robots):
+        """Nav2가 목표를 끝낼 때 속도 제한을 지울 수 있어서 받을 때마다 다시 보낸다."""
+        if self.received is None:
+            return
+        if time.monotonic() - self.received > 5:
+            # 편대 노드가 꺼지면 속도 제한을 푼다. 배터리 교체 중인 로봇 목록은 유지한다.
+            self.speed, self.received = {}, None
+            for robot in robots:
+                if not robot.offline:
+                    robot.drive.limit(0)
+            return
+        for robot in robots:
+            robot.soc = self.soc.get(robot.name, robot.soc)
+            if robot.name in self.speed and not robot.offline:
+                robot.drive.limit(self.speed[robot.name])
+
+
 class Robot:
     def __init__(self, name, drive):
         self.name, self.drive = name, drive
@@ -78,9 +123,32 @@ class Robot:
         self.execution = None
         self.goal = self.task = ''
         self.stopping = self.gap = False
+        self.soc = 1.0
+        self.offline = False
 
     def state(self):
-        return easy.RobotState('L1', list(self.drive.pose), 1.0)
+        return easy.RobotState('L1', list(self.drive.pose), self.soc)
+
+    def observe(self, parked):
+        """위치를 읽는다. 충전 위치에 세워 둔 로봇만 배터리 교체 중 신호 끊김을 허용한다."""
+        last = getattr(self.drive, 'pose', None)
+        try:
+            self.drive.read()
+        except RuntimeError as exc:
+            if self.name not in parked or self.execution or self.drive.busy:
+                raise
+            if not self.offline:
+                print(f'{self.name}: 충전 중 신호 끊김, 나머지는 계속 주행 ({exc})', flush=True)
+            self.offline = self.drive.stale = True
+            return
+        if not self.offline:
+            return
+        # 다시 켠 직후의 위치는 틀릴 수 있다. 세워 둔 자리와 맞을 때까지 RMF에 알리지 않는다.
+        if math.dist(self.drive.pose[:2], last[:2]) > 0.35:
+            self.drive.pose = last
+            return
+        self.offline = self.drive.stale = False
+        print(f'{self.name}: 신호 복귀', flush=True)
 
     def register(self, fleet, config):
         # RMF invokes these on its worker. Copy the destination before returning.
@@ -237,6 +305,7 @@ def run(args, files):
         from web_map import publish_map
         publish_map(node, args.graph)
     log = Recorder(node, args.graph, args.mode, files)
+    hint = FormationHint(node, args.names)
     adapter = rmf_adapter.Adapter.make('waffle_fleet_adapter')
     if adapter is None:
         raise RuntimeError('Start core.launch.py in this ROS domain first')
@@ -263,7 +332,7 @@ def run(args, files):
         classroom = Classroom(node, args, log)
         files.callback(classroom.close)
     ready = False
-    next_tick = time.monotonic()
+    next_tick = next_limit = time.monotonic()
     while rclpy.ok():
         rclpy.spin_once(node, timeout_sec=max(0.0, next_tick - time.monotonic()))
         if time.monotonic() < next_tick:
@@ -275,13 +344,16 @@ def run(args, files):
             raise RuntimeError('Multiple fleet publishers in this lesson domain')
         owners = {}
         for robot in robots:
-            robot.drive.read()
+            robot.observe(hint.parked)
             robot.receive()
             if robot.task and owners.setdefault(robot.task, robot.name) != robot.name:
                 raise RuntimeError(f'Duplicate active task {robot.task}: '
                                    f'{owners[robot.task]} / {robot.name}')
         for robot in robots:
             robot.advance()
+        if time.monotonic() >= next_limit:
+            next_limit = time.monotonic() + 0.5
+            hint.apply(robots)
         log.sample(robots)
         if not ready and all(r.handle.more() is not None for r in robots):
             ready = True

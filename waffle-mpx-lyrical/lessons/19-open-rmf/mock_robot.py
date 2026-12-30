@@ -13,7 +13,7 @@ class MockRobot:
     def __init__(self, home, limits, drop_once):
         self.pose = (*home, 0.0)
         self.actual = self.pose
-        self.speed = limits['linear'][0]
+        self.speed = self.top_speed = limits['linear'][0]
         self.spin = limits['angular'][0]
         self.target = None
         self.last = self.reported = time.monotonic()
@@ -31,6 +31,9 @@ class MockRobot:
 
     def cancel(self):
         self.target = None
+
+    def limit(self, percent):
+        self.speed = self.top_speed * (percent or 100) / 100
 
     def read(self):
         now = time.monotonic()

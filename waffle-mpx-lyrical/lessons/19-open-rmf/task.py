@@ -14,7 +14,7 @@ from rmf_task_msgs.msg import ApiRequest, ApiResponse
 import yaml
 
 ROBOTS = [f'waffle{i}' for i in range(1, 5)]
-PLACES = [f'{point}{i}' for i in range(1, 5) for point in ('home', 'goal')]
+PLACES = [f'{point}{i}' for i in range(1, 5) for point in ('home', 'goal', 'room')]
 
 
 def patrol(places, robot=None):
