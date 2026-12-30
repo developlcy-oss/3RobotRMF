@@ -43,7 +43,7 @@ class GazeboRobot:
         self.world = world
         self.name = name
         self.publisher = world.node.advertise(f'/model/{name}/cmd_vel', Twist)
-        self.speed = limits['linear'][0]
+        self.speed = self.top_speed = limits['linear'][0]
         self.spin = limits['angular'][0]
         self.target = None
         self.read()
@@ -60,6 +60,9 @@ class GazeboRobot:
         cmd.linear.x = linear
         cmd.angular.z = angular
         self.publisher.publish(cmd)
+
+    def limit(self, percent):
+        self.speed = self.top_speed * (percent or 100) / 100
 
     def cancel(self):
         self.target = None
