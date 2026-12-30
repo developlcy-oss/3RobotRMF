@@ -76,6 +76,60 @@
   #battery-alert.low #battery-title { color: #ffc78a; }
   #battery-alert.unknown #battery-title { color: #c2ccd9; }
   #battery-texts { flex: 1; font-size: 13px; }
+  #control-panel { margin-top: 10px; padding: 10px 14px; }
+  .ctl-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .ctl-status { font-size: 20px; font-weight: 800; }
+  .ctl-status.ok { color: #7bf1a8; }
+  .ctl-status.locked { color: #ff9aa5; }
+  .ctl-status.stopping { color: #ffe08a; }
+  .ctl-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; align-items: center; }
+  .pill { font-size: 11px; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--line); color: var(--muted); background: #111a2a; }
+  .pill.sim { border-color: #4b7db5; color: #9ccbff; }
+  .pill.rmf-ok { border-color: #3a8a5a; color: #7bf1a8; }
+  .pill.rmf-bad { border-color: #8a4a52; color: #ff9aa5; }
+  .ctl-blockers { margin-top: 6px; font-size: 12px; color: #ffb3bb; }
+  .btn-danger { background: #8a2028; border-color: #d0545f; color: #fff; font-size: 16px; padding: 10px 18px; white-space: nowrap; }
+  .btn-danger:hover { background: #a52832; }
+  .btn-danger:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-small { padding: 5px 10px; font-size: 12px; }
+  .btn-small:disabled, .btn-mid:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-mid { padding: 6px 10px; font-size: 12px; white-space: nowrap; }
+  .ctl-stop-line { margin-top: 10px; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--line); background: #111a2a; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .ctl-stop-msg { font-size: 14px; font-weight: 700; }
+  .ctl-stop-msg.requested { color: #ffe08a; }
+  .ctl-stop-msg.confirmed { color: #7bf1a8; }
+  .ctl-stop-msg.unconfirmed { color: #ff9aa5; }
+  .ctl-note { margin-top: 6px; font-size: 11px; color: var(--muted); }
+  .ctl-note.danger { font-size: 16px; color: #ff9aa5; font-weight: 800; }
+  .ctl-table-wrap { margin-top: 10px; overflow-x: auto; }
+  #ctl-table { width: 100%; border-collapse: collapse; font-size: 12px; table-layout: auto; }
+  #ctl-table th, #ctl-table td { padding: 6px 5px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+  #ctl-table th { color: var(--muted); font-weight: 700; }
+  .check-cell { white-space: normal; word-break: break-word; }
+  .check-item { display: inline-block; margin-right: 7px; white-space: nowrap; }
+  .ctl-name, #ctl-table th { white-space: nowrap; }
+  .check-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 3px; vertical-align: middle; }
+  .check-dot.ok { background: var(--pass); }
+  .check-dot.bad { background: var(--fail); }
+  .check-dot.na { background: #8a99ae; }
+  .check-word { font-size: 10px; color: var(--muted); margin-left: 2px; }
+  .ctl-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .ctl-select { background: #111a2a; color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 5px 4px; font: inherit; max-width: 140px; }
+  .ctl-bottom { margin-top: 10px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .ctl-msg { font-size: 12px; min-height: 18px; }
+  .ctl-msg.ok { color: #7bf1a8; }
+  .ctl-msg.err { color: #ff9aa5; }
+  .ctl-history { margin-top: 8px; font-size: 12px; color: var(--muted); }
+  .ctl-history ul { margin: 4px 0 0; padding-left: 18px; }
+  .ctl-history li.ok { color: #b7d7c2; }
+  .ctl-history li.err { color: #e3b7bc; }
+  #move-dialog { position: fixed; top: 40%; z-index: 10; box-shadow: 0 8px 40px rgba(0,0,0,0.7); border: 2px solid var(--trans); border-radius: 10px; background: #172234; color: var(--text); padding: 16px; max-width: 420px; width: calc(100% - 24px); }
+  #move-dialog-text { font-size: 14px; line-height: 1.6; margin-bottom: 14px; }
+  .dialog-actions { display: flex; gap: 8px; justify-content: flex-end; }
+  @media (max-width: 899px) {
+    #ctl-table th, #ctl-table td { padding: 5px 3px; }
+    .ctl-select { max-width: 100%; }
+  }
   #formation { margin-top: 10px; padding: 10px 14px; min-height: 168px; }
   .section-title { font-size: 13px; font-weight: 700; color: var(--muted); margin-bottom: 8px; }
   .direction { color: var(--pass); font-weight: 700; }
@@ -201,6 +255,56 @@
   <span id="battery-texts"></span>
 </section>
 
+<section id="control-panel" class="panel">
+  <div class="ctl-top">
+    <div>
+      <div id="ctl-status" class="ctl-status locked">명령 상태를 읽는 중</div>
+      <div class="ctl-badges">
+        <span id="ctl-sim-badge" class="pill sim" hidden>모의 RMF</span>
+        <span id="ctl-rmf-badge" class="pill">Open-RMF: 알 수 없음</span>
+      </div>
+      <div id="ctl-blockers" class="ctl-blockers"></div>
+    </div>
+    <button id="ctl-stop" type="button" class="btn-danger">전체 정지</button>
+  </div>
+  <div id="ctl-stop-line" class="ctl-stop-line" hidden>
+    <span id="ctl-stop-msg" class="ctl-stop-msg"></span>
+    <button id="ctl-release" type="button" class="btn-small" disabled>정지 해제</button>
+  </div>
+  <div id="ctl-stop-note" class="ctl-note">이 버튼은 비상정지가 아닙니다. 통신이 끊기면 전달되지 않습니다.</div>
+  <div id="ctl-stop-error" class="ctl-note danger" hidden></div>
+  <div id="ctl-table-wrap" class="ctl-table-wrap">
+    <table id="ctl-table">
+      <thead>
+        <tr>
+          <th>로봇</th>
+          <th>점검</th>
+          <th>현재 작업</th>
+          <th>목적지</th>
+          <th>명령</th>
+        </tr>
+      </thead>
+      <tbody id="ctl-body"></tbody>
+    </table>
+  </div>
+  <div id="ctl-bottom" class="ctl-bottom">
+    <button id="ctl-formation" type="button" class="btn-mid" disabled title="준비 안 됨: 간격 제어 기능이 없습니다">편대 출발</button>
+    <span class="muted">준비 안 됨: 간격 제어 기능이 없습니다</span>
+  </div>
+  <div id="ctl-msg" class="ctl-msg" role="status"></div>
+  <div id="ctl-history" class="ctl-history">
+    <div>명령 기록 (최신 5개)</div>
+    <ul id="ctl-history-list"></ul>
+  </div>
+</section>
+<dialog id="move-dialog">
+  <div id="move-dialog-text"></div>
+  <div class="dialog-actions">
+    <button id="move-dialog-cancel" type="button" class="btn-small">취소</button>
+    <button id="move-dialog-ok" type="button" class="btn-mid">이동</button>
+  </div>
+</dialog>
+
 <section id="formation" class="panel">
   <div class="section-title row between">
     <span>편대 배치 (실제 보고 순번)</span>
@@ -252,6 +356,17 @@ const ALERT_TITLE = {
   low: '배터리 부족',
   unknown: '배터리 확인 필요',
 };
+const TASK_LABEL = {
+  queued: '대기',
+  standby: '대기',
+  underway: '이동 중',
+  completed: '완료',
+  canceled: '취소됨',
+  cancelled: '취소됨',
+  killed: '취소됨',
+  failed: '실패',
+};
+const ENDED_TASK = new Set(['completed', 'canceled', 'cancelled', 'killed', 'failed', 'skipped']);
 const banner = document.getElementById('banner');
 const verdictText = document.getElementById('verdict-text');
 const verdictReason = document.getElementById('verdict-reason');
@@ -271,10 +386,36 @@ const mapNote = document.getElementById('map-note');
 const mapLegend = document.getElementById('map-legend');
 const eventsBody = document.getElementById('events-body');
 const statusNote = document.getElementById('status-note');
+const ctlStatus = document.getElementById('ctl-status');
+const ctlSimBadge = document.getElementById('ctl-sim-badge');
+const ctlRmfBadge = document.getElementById('ctl-rmf-badge');
+const ctlBlockers = document.getElementById('ctl-blockers');
+const ctlStop = document.getElementById('ctl-stop');
+const ctlStopLine = document.getElementById('ctl-stop-line');
+const ctlStopMsg = document.getElementById('ctl-stop-msg');
+const ctlRelease = document.getElementById('ctl-release');
+const ctlStopNote = document.getElementById('ctl-stop-note');
+const ctlStopError = document.getElementById('ctl-stop-error');
+const ctlTableWrap = document.getElementById('ctl-table-wrap');
+const ctlBottom = document.getElementById('ctl-bottom');
+const ctlBody = document.getElementById('ctl-body');
+const ctlMsg = document.getElementById('ctl-msg');
+const ctlHistory = document.getElementById('ctl-history');
+const ctlHistoryList = document.getElementById('ctl-history-list');
+const moveDialog = document.getElementById('move-dialog');
+const moveDialogText = document.getElementById('move-dialog-text');
+const moveDialogCancel = document.getElementById('move-dialog-cancel');
+const moveDialogOk = document.getElementById('move-dialog-ok');
 let connected = false;
 let arena = null;
 let arenaError = '지도 정보를 읽는 중입니다.';
 let lastAlertKey = null;
+let controlState = null;
+let ctlBusy = null;
+let ctlStopping = false;
+let stopErrorSticky = false;
+let pendingMove = null;
+const ctlRows = new Map();
 
 function el(tag, cls, text) {
   const node = document.createElement(tag);
@@ -507,14 +648,16 @@ function buildStaticMap() {
       fill: 'none', stroke: '#f0f4fa', 'stroke-width': 0.025,
       'stroke-dasharray': '0.07 0.05',
     }));
-    const right = x < (xmin + xmax) / 2;
     layer.appendChild(svgEl('text', {
-      x: x + (right ? 0.22 : -0.22), y: -y + 0.05,
+      x, y: y > (ymin + ymax) / 2 ? -y + 0.3 : -y - 0.22,
       fill: '#dbe6f5', 'font-size': 0.12, 'font-weight': 700,
-      'text-anchor': right ? 'start' : 'end',
+      'text-anchor': 'middle',
     }, `${num}호기 자리`));
   });
-  Object.values(arena.goals || {}).forEach(([x, y]) => {
+  Object.entries(arena.goals || {}).forEach(([key, [x, y]]) => {
+    layer.appendChild(svgEl('text', {
+      x, y: -y + 0.2, fill: '#7bf1a8', 'font-size': 0.12, 'text-anchor': 'middle',
+    }, key));
     layer.appendChild(svgEl('circle', {
       cx: x, cy: -y, r: 0.06, fill: '#7bf1a8', 'fill-opacity': 0.8,
     }));
@@ -637,9 +780,297 @@ function renderEvents(data) {
   });
 }
 
+function hubOf(name) {
+  const d = (String(name).match(/\d+/) || [''])[0];
+  return d ? `${d}호기` : String(name);
+}
+
+function currentRobot(name) {
+  if (!controlState || controlState.enabled !== true) return null;
+  return (controlState.robots || {})[name] || null;
+}
+
+function hasActiveTask(r) {
+  return !!(r && r.task_id && !ENDED_TASK.has(String(r.task_status || '')));
+}
+
+function moveBlock(name) {
+  const c = controlState;
+  if (!connected) return '서버 연결 끊김';
+  if (!c || c.enabled !== true) return '명령 기능 꺼짐';
+  const r = (c.robots || {})[name];
+  if (!r) return '로봇 정보 없음';
+  if (ctlBusy) return '요청 처리 중';
+  if (c.stop && c.stop.state) return '정지 상태 있음';
+  if (r.swapping) return '배터리 교체 중';
+  if (hasActiveTask(r)) return '진행 중 작업 있음';
+  if (!c.all_ready) return '전체 연결 안 됨';
+  return '';
+}
+
+function cancelBlock(r) {
+  if (!connected) return '서버 연결 끊김';
+  if (!controlState || controlState.enabled !== true) return '명령 기능 꺼짐';
+  if (ctlBusy) return '요청 처리 중';
+  if (!r || !r.task_id) return '작업 없음';
+  if (ENDED_TASK.has(String(r.task_status || ''))) return '이미 끝난 작업';
+  return '';
+}
+
+function showCtlMsg(ok, text) {
+  ctlMsg.className = 'ctl-msg ' + (ok ? 'ok' : 'err');
+  ctlMsg.textContent = text || '';
+}
+
+function renderStopError() {
+  ctlStopError.hidden = !stopErrorSticky;
+  ctlStopError.textContent = stopErrorSticky
+    ? '정지 요청을 보내지 못했습니다. 현장에서 비상정지하세요.' : '';
+}
+
+function createCtlRow(name) {
+  const tr = el('tr');
+  const nameTd = el('td', 'ctl-name', hubOf(name));
+  nameTd.title = name;
+  const checkTd = el('td', 'check-cell');
+  const checkItems = [];
+  for (let i = 0; i < 6; i += 1) {
+    const item = el('span', 'check-item');
+    const dot = el('span', 'check-dot na');
+    const text = el('span', 'check-text', '모름');
+    item.appendChild(dot);
+    item.appendChild(text);
+    checkTd.appendChild(item);
+    checkItems.push({ item, dot, text });
+  }
+  const taskTd = el('td', '', '없음');
+  const placeTd = el('td');
+  const select = el('select', 'ctl-select');
+  const num = (String(name).match(/\d+/) || [''])[0];
+  const home = 'home' + num;
+  [home, 'goal1', 'goal2', 'goal3', 'goal4'].forEach(place => {
+    const opt = el('option', '', place === home ? `출발 위치(${place})` : place);
+    opt.value = place;
+    select.appendChild(opt);
+  });
+  placeTd.appendChild(select);
+  const actionTd = el('td');
+  const actions = el('div', 'ctl-actions');
+  const moveBtn = el('button', 'btn-mid', '이동');
+  moveBtn.type = 'button';
+  const cancelBtn = el('button', 'btn-small', '작업 취소');
+  cancelBtn.type = 'button';
+  actions.appendChild(moveBtn);
+  actions.appendChild(cancelBtn);
+  actionTd.appendChild(actions);
+  tr.appendChild(nameTd);
+  tr.appendChild(checkTd);
+  tr.appendChild(taskTd);
+  tr.appendChild(placeTd);
+  tr.appendChild(actionTd);
+  moveBtn.addEventListener('click', () => openMoveDialog(name, select.value));
+  cancelBtn.addEventListener('click', () => {
+    const r = currentRobot(name);
+    if (r && r.task_id) ctlPost('cancel', { task_id: r.task_id }, 'cancel:' + r.task_id);
+  });
+  return { tr, checkItems, taskTd, moveBtn, cancelBtn };
+}
+
+function syncCtlRows(names) {
+  for (const [name, row] of ctlRows) {
+    if (!names.includes(name)) {
+      row.tr.remove();
+      ctlRows.delete(name);
+    }
+  }
+  names.forEach(name => {
+    if (!ctlRows.has(name)) {
+      const row = createCtlRow(name);
+      ctlBody.appendChild(row.tr);
+      ctlRows.set(name, row);
+    }
+  });
+}
+
+function renderCtlRow(name, row, offline) {
+  const r = currentRobot(name);
+  // 보고가 끊긴 로봇의 배터리·위치는 옛 값이므로 정상으로 보이지 않게 한다.
+  const lost = !!(r && r.checks && r.checks.some(k => k.key === 'pi' && k.ok === false));
+  row.checkItems.forEach((ci, i) => {
+    const chk = r && r.checks ? r.checks[i] : null;
+    const stale = lost && chk && ['battery', 'position', 'home'].includes(chk.key);
+    const label = chk && (chk.label || chk.key) ? (chk.label || chk.key) : `점검${i + 1}`;
+    const ok = offline || stale ? null : (chk ? chk.ok : null);
+    const word = ok === true ? '정상' : (ok === false ? '문제' : (chk && !offline && !stale ? '참고' : '모름'));
+    const detail = offline || stale ? '' : (chk && chk.detail ? String(chk.detail) : '');
+    ci.dot.className = 'check-dot ' + (ok === true ? 'ok' : (ok === false ? 'bad' : 'na'));
+    ci.text.textContent = ok === true
+      ? (chk.key === 'battery' ? detail : `${label} ${word}`)
+      : `${label} ${word}${detail ? ': ' + detail : ''}`;
+    ci.item.title = `${label}: ${word}${detail ? ' ' + detail : ''}`;
+  });
+  const st = r && r.task_status ? String(r.task_status) : '';
+  const goal = r && r.goal ? String(r.goal) : '';
+  row.taskTd.textContent = !st ? '없음'
+    : (goal ? `${goal} · ${TASK_LABEL[st] || st}` : (TASK_LABEL[st] || st));
+  row.moveBtn.textContent = r && r.swapping ? '배터리 교체 중' : '이동';
+  const mBlock = moveBlock(name);
+  row.moveBtn.disabled = !!mBlock;
+  row.moveBtn.title = mBlock || `${hubOf(name)} 이동`;
+  const cBlock = cancelBlock(r);
+  row.cancelBtn.disabled = !!cBlock;
+  row.cancelBtn.title = cBlock || '진행 중 작업 취소';
+}
+
+function syncMoveDialog() {
+  if (pendingMove) moveDialogOk.disabled = !canMove();
+}
+
+function canMove() {
+  return !!(pendingMove && !ctlBusy && moveBlock(pendingMove.robot) === '');
+}
+
+function openMoveDialog(robot, place) {
+  if (moveBlock(robot)) return;
+  pendingMove = { robot, place };
+  moveDialogText.textContent =
+    `${hubOf(robot)}를 ${place}로 이동합니다. 주변에 사람과 장애물이 없는지 확인했습니까?`;
+  moveDialogOk.disabled = false;
+  if (!moveDialog.open) moveDialog.show();
+}
+
+function renderControlOff(reason) {
+  ctlStatus.className = 'ctl-status locked';
+  ctlStatus.textContent = '보기 전용: 명령 기능이 꺼져 있습니다';
+  ctlSimBadge.hidden = true;
+  ctlRmfBadge.hidden = true;
+  ctlBlockers.textContent = reason || '명령 기능이 꺼져 있습니다.';
+  ctlStop.hidden = true;
+  ctlStopLine.hidden = true;
+  ctlStopNote.hidden = true;
+  ctlTableWrap.hidden = true;
+  ctlBottom.hidden = true;
+  ctlHistory.hidden = true;
+  ctlMsg.textContent = '';
+  ctlMsg.className = 'ctl-msg';
+  statusNote.textContent = '명령 기능이 꺼져 있어 화면만 표시합니다.';
+  if (pendingMove) {
+    pendingMove = null;
+    if (moveDialog.open) moveDialog.close();
+  }
+}
+
+function renderControl(control) {
+  if (control) controlState = control;
+  const c = controlState;
+  renderStopError();
+  if (!c || c.enabled !== true) {
+    renderControlOff(!connected && !c ? '서버 연결 끊김' : (c && c.reason));
+    return;
+  }
+  ctlStop.hidden = false;
+  ctlStopNote.hidden = false;
+  ctlTableWrap.hidden = false;
+  ctlBottom.hidden = false;
+  ctlHistory.hidden = false;
+  ctlSimBadge.hidden = !c.simulated;
+  const rmfOk = !!(c.rmf && c.rmf.ok);
+  ctlRmfBadge.hidden = false;
+  ctlRmfBadge.className = 'pill ' + (rmfOk ? 'rmf-ok' : 'rmf-bad');
+  ctlRmfBadge.textContent = `Open-RMF: ${(c.rmf && c.rmf.detail) || (rmfOk ? '연결됨' : '연결 안 됨')}`;
+  const ready = connected && c.all_ready === true;
+  const stopping = !!(c.stop && c.stop.state);
+  ctlStatus.className = 'ctl-status ' + (stopping ? 'stopping' : (ready ? 'ok' : 'locked'));
+  ctlStatus.textContent = stopping ? '정지 중: 이동 명령 잠김'
+    : (ready ? '전체 연결됨: 명령 가능' : '명령 잠김');
+  const blockers = Array.isArray(c.blockers) ? c.blockers : [];
+  ctlBlockers.textContent = connected
+    ? blockers.slice(0, 6).join(' · ') + (blockers.length > 6 ? ` 외 ${blockers.length - 6}건` : '')
+    : '서버 연결 끊김';
+  ctlStop.disabled = ctlStopping;
+  const stop = c.stop || {};
+  const stopState = stop.state || '';
+  if (stopState) {
+    ctlStopLine.hidden = false;
+    ctlStopMsg.className = 'ctl-stop-msg ' + stopState;
+    ctlStopMsg.textContent = stop.message || stopState;
+    ctlRelease.disabled = !connected || stopState !== 'confirmed' || !!ctlBusy;
+    ctlRelease.title = ctlRelease.disabled
+      ? (!connected ? '서버 연결 끊김' : '정지 확인 후 활성') : '정지 해제';
+  } else {
+    ctlStopLine.hidden = true;
+  }
+  const names = Object.keys(c.robots || {});
+  syncCtlRows(names);
+  names.forEach(name => renderCtlRow(name, ctlRows.get(name), !connected));
+  const hist = Array.isArray(c.history) ? c.history.slice(-5).reverse() : [];
+  clear(ctlHistoryList);
+  hist.forEach(h => ctlHistoryList.appendChild(el('li', h.ok ? 'ok' : 'err', `${h.time || ''} ${h.text}`)));
+  syncMoveDialog();
+  statusNote.textContent = connected ? '' : '서버 재연결을 기다리는 중입니다.';
+}
+
+async function ctlPost(kind, body, busyKey) {
+  // 정지는 다른 요청을 기다리지 않는다.
+  if (kind === 'stop' ? ctlStopping : ctlBusy) return false;
+  if (kind === 'stop') ctlStopping = true;
+  else ctlBusy = busyKey;
+  renderControl(null);
+  try {
+    const res = await fetch('/api/control/' + kind, {
+      method: 'POST',
+      headers: { 'X-Formation': '1', 'Content-Type': 'application/json' },
+      body: JSON.stringify(body || {}),
+      cache: 'no-store',
+      signal: AbortSignal.timeout(3000),
+    });
+    let data = {};
+    try { data = await res.json(); } catch (err) { data = {}; }
+    const ok = data.ok === true;
+    const msg = data.message || (ok ? '요청을 보냈습니다.' : '요청이 거절되었습니다.');
+    showCtlMsg(ok, msg);
+    if (kind === 'stop') stopErrorSticky = !ok;
+    return ok;
+  } catch (err) {
+    if (kind === 'stop') {
+      stopErrorSticky = true;
+      showCtlMsg(false, '정지 요청을 보내지 못했습니다. 현장에서 비상정지하세요.');
+    } else {
+      showCtlMsg(false, '서버에 요청을 보내지 못했습니다.');
+    }
+    connected = false;
+    return false;
+  } finally {
+    if (kind === 'stop') ctlStopping = false;
+    else ctlBusy = null;
+    renderControl(null);
+  }
+}
+
+ctlStop.addEventListener('click', () => ctlPost('stop', {}, 'stop'));
+ctlRelease.addEventListener('click', () => {
+  const stop = controlState && controlState.stop;
+  if (connected && stop && stop.state === 'confirmed' && !ctlBusy) {
+    ctlPost('release', {}, 'release');
+  }
+});
+moveDialogCancel.addEventListener('click', () => {
+  pendingMove = null;
+  if (moveDialog.open) moveDialog.close();
+});
+moveDialog.addEventListener('close', () => { pendingMove = null; });
+moveDialogOk.addEventListener('click', async () => {
+  if (!canMove()) return;
+  const { robot, place } = pendingMove;
+  pendingMove = null;
+  if (moveDialog.open) moveDialog.close();
+  await ctlPost('move', { robot, place }, 'move:' + robot);
+});
+
 function render(data) {
   renderBanner(data);
   renderBatteryAlert(data);
+  renderControl(data.control);
   renderFormation(data);
   renderCards(data);
   renderMap(data);
@@ -653,6 +1084,7 @@ function showDisconnected() {
   bannerMeta.textContent = '';
   batteryAlert.hidden = true;
   lastAlertKey = null;
+  renderControl(null);
   clear(slots);
   expectedLine.textContent = '기대 순번: —';
   clear(outLine);
@@ -683,7 +1115,7 @@ async function loadArena() {
 
 async function refresh() {
   try {
-    const res = await fetch('/api/state', { cache: 'no-store' });
+    const res = await fetch('/api/state', { cache: 'no-store', signal: AbortSignal.timeout(3000) });
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const data = await res.json();
     connected = true;
