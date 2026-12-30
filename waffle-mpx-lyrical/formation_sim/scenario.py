@@ -6,19 +6,20 @@
 """
 import csv
 import math
+import os
 import sys
 import time
 from pathlib import Path
 
 import rclpy
-import yaml
 from geometry_msgs.msg import PoseWithCovarianceStamped
 from rclpy.executors import SingleThreadedExecutor
 from sensor_msgs.msg import BatteryState
 from std_msgs.msg import Float32
 
 HERE = Path(__file__).parent
-CONF = yaml.safe_load((HERE / 'formation.yaml').read_text())
+# Formation order = ROBOTS order (as in lessons/23-formation); settings are in lessons/23-formation/config/formation.yaml.
+ORDER = os.environ.get('ROBOTS', 'waffle1 waffle2 waffle3').split()
 DOMAIN = {f'waffle{n}': 70 + n for n in range(1, 5)}  # rmf_real_env.bash SIM=1 표와 같음
 
 
@@ -43,14 +44,14 @@ def battery(name, level):
 def record():
     state = {}
     robots = []
-    for name in CONF['formation']['order']:
+    for name in ORDER:
         node, executor = node_in(name)
         s = state[name] = {'x': math.nan, 'y': math.nan, 'pct': math.nan}
         node.create_subscription(PoseWithCovarianceStamped, '/amcl_pose',
                                  lambda m, s=s: s.update(x=m.pose.pose.position.x, y=m.pose.pose.position.y), 10)
         node.create_subscription(BatteryState, '/battery_state', lambda m, s=s: s.update(pct=m.percentage*100), 10)
         robots.append(executor)
-    order = CONF['formation']['order']
+    order = ORDER
     out = HERE.parent / 'lessons/19-open-rmf/runs' / time.strftime('formation_%m%d_%H%M%S.csv')
     out.parent.mkdir(exist_ok=True)
     with out.open('w', newline='', buffering=1) as f:

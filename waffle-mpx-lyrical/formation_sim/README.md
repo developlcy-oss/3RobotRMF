@@ -6,7 +6,7 @@ Task 로직(편대·이탈·복귀)은 상화 담당 — 시뮬은 **그 로직�
 | 파일 | 역할 |
 |---|---|
 | `../sim/arena_scene.py` | Isaac 장면: arena_1216 벽, waffle1~3, 도메인 71~73, 모의 `/battery_state`·`/battery_set` |
-| `formation.yaml` | 사전 설정: 목표 간격·허용 오차·최소 안전거리·이탈/완충/수동 복귀 잔량(%)·충전 위치 |
+| `../lessons/23-formation/config/formation.yaml` | 사전 설정 (팀 편대 과제 설정 파일을 그대로 씀) |
 | `scenario.py` | 배터리 모의 입력(`battery`), 기체별 위치·간격·배터리 CSV 기록(`record`) |
 
 ## 요구사항 ↔ 시뮬 대응
