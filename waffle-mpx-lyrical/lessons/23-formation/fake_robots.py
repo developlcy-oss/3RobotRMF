@@ -559,9 +559,15 @@ class FakeFleet:
 
         from rclpy.context import Context
         from rclpy.node import Node
+        from rclpy.qos import qos_profile_sensor_data
         from std_msgs.msg import String as RosString
 
+        from mock_scan import MockLidar
+
         self._String = RosString
+        self.lidar = MockLidar(arena['walls'], arena['bounds'])
+        self.start = time.monotonic()
+        self.scan_publishers = {}
         self.contexts = []
         self.publishers = {}
         for name, domain in zip(self.names, self.domains):
@@ -571,18 +577,29 @@ class FakeFleet:
             pub = node.create_publisher(RosString, '/formation/state', 10)
             self.contexts.append((ctx, node, pub))
             self.publishers[name] = pub
+            self.scan_publishers[name] = node.create_publisher(
+                RosString, '/formation/scan', qos_profile_sensor_data)
 
     def step(self, dt):
         self.sim.step(dt)
 
     def publish(self):
+        from mock_scan import mock_obstacle
+        from scan_points import scan_json
+
         snap = self.sim.snapshot()
+        obstacles = mock_obstacle(time.monotonic() - self.start)
         for name in self.names:
             if self.fault == 'dropout' and len(self.names) >= 3 and name == self.names[2] and self.sim.sim_t >= 20.0:
                 continue
             msg = self._String()
             msg.data = json.dumps(snap[name], ensure_ascii=False)
             self.publishers[name].publish(msg)
+            me = snap[name]
+            others = [(snap[n]['x'], snap[n]['y']) for n in self.names if n != name]
+            points = self.lidar.points(me['x'], me['y'], me['yaw'], others, obstacles)
+            self.scan_publishers[name].publish(
+                self._String(data=scan_json(name, True, points)))
 
     def close(self):
         for ctx, node, _pub in self.contexts:

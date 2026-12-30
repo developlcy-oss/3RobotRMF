@@ -18,15 +18,20 @@ from control_msgs.msg import Float64Values
 from rclpy.context import Context
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.node import Node
+from rclpy.qos import qos_profile_sensor_data
 from rclpy.time import Time
+from sensor_msgs.msg import LaserScan
 from std_msgs.msg import Float32, String
 
 from formation_config import load as load_config, select as select_names
 from membership import Membership, battery_percent
+from scan_points import project, scan_json
 
 HERE = Path(__file__).resolve().parent
 
 PUBLISH_HZ = 5.0
+SCAN_PERIOD_S = 0.15  # 5~10 Hz 라이다에서 초당 4~5번 보낸다
+SCAN_WAIT_S = 0.5  # 스캔 시각의 위치 변환을 기다리는 시간
 DUPLICATE_WINDOW_S = 2.0
 DUPLICATE_LOG_INTERVAL_S = 5.0
 BATTERY_AVG_WINDOW_S = 5.0
@@ -124,6 +129,14 @@ class FormationStateNode:
         else:
             self.sub_bat = self.node.create_subscription(
                 Float64Values, '/battery_interface_broadcaster/values', self._on_battery, 10)
+
+        # 화면 표시용 라이다 점. 주행에는 쓰지 않는다.
+        self.scan = None
+        self.scan_rx_mono = 0.0
+        self.pub_scan = self.node.create_publisher(
+            String, '/formation/scan', qos_profile_sensor_data)
+        self.sub_scan = self.node.create_subscription(
+            LaserScan, '/scan', self._on_scan, qos_profile_sensor_data)
 
         self.tf_buffer = tf2_ros.Buffer()
         self.tf_listener = tf2_ros.TransformListener(self.tf_buffer, self.node)
@@ -268,6 +281,31 @@ class FormationStateNode:
             return None, None, None
         return round(x, 4), round(y, 4), round(yaw, 4)
 
+    def _on_scan(self, msg):
+        now = time.monotonic()
+        waiting = self.scan is not None and now - self.scan_rx_mono < SCAN_WAIT_S
+        if not waiting and now - self.scan_rx_mono >= SCAN_PERIOD_S:
+            self.scan, self.scan_rx_mono = msg, now
+
+    def _publish_scan(self, now):
+        """스캔을 찍은 시각의 위치로 바꿔 보낸다. 그래야 회전 중에도 점이 번지지 않는다."""
+        if self.scan is None:
+            return
+        msg = self.scan
+        try:
+            tf = self.tf_buffer.lookup_transform(
+                'map', msg.header.frame_id, Time.from_msg(msg.header.stamp)).transform
+        except Exception:
+            if now - self.scan_rx_mono >= SCAN_WAIT_S:
+                self.scan = None
+            return
+        self.scan = None
+        q = tf.rotation
+        yaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
+        points = project(msg.ranges, msg.angle_min, msg.angle_increment, msg.range_min,
+                         msg.range_max, tf.translation.x, tf.translation.y, yaw)
+        self.pub_scan.publish(String(data=scan_json(self.name, False, points)))
+
     def _publish_all(self, now):
         state = self.membership.records[self.name]['state']
         order, target = self.membership.order_target()
@@ -325,6 +363,7 @@ class FormationStateNode:
 
                 now = time.monotonic()
                 self._warn_not_ready(now)
+                self._publish_scan(now)
                 if now >= next_pub:
                     self._publish_all(now)
                     next_pub += period

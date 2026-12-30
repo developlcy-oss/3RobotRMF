@@ -16,6 +16,7 @@ from urllib.parse import urlparse
 from rclpy.context import Context
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.node import Node
+from rclpy.qos import qos_profile_sensor_data
 from std_msgs.msg import String
 
 from arena import load_arena
@@ -23,11 +24,13 @@ from battery_alert import battery_alerts
 from control import ControlCore
 from formation_config import load as load_config, select as select_names
 from order_check import OrderChecker, valid_report
+from scan_points import ObstacleFinder, clusters, mismatch, parse_scan
 
 HERE = Path(__file__).resolve().parent
 
 CONFIG_PATH = HERE / 'config' / 'formation.yaml'
 HTML_PATH = HERE / 'monitor.html'
+SCAN_STALE_S = 1.5
 STATE_LABEL = {
     'FORMATION': '편대 주행',
     'LEAVING': '이탈 중',
@@ -51,15 +54,18 @@ def has_position(rep):
 
 
 class DomainSubscriber:
-    """로봇 하나당 독립 Context/Node/Executor로 /formation/state를 구독한다."""
+    """로봇 하나당 독립 Context/Node/Executor로 /formation/state와 /formation/scan을 구독한다."""
 
-    def __init__(self, name, domain, on_message):
+    def __init__(self, name, domain, on_message, on_scan):
         self.context = Context()
         self.context.init(args=[], domain_id=domain)
         self.node = Node(f'{name}_formation_monitor', context=self.context)
         self.subscription = self.node.create_subscription(
             String, '/formation/state',
             lambda msg: on_message(name, msg.data), 10)
+        self.scan_subscription = self.node.create_subscription(
+            String, '/formation/scan',
+            lambda msg: on_scan(name, msg.data), qos_profile_sensor_data)
         self.executor = SingleThreadedExecutor(context=self.context)
         self.executor.add_node(self.node)
         self.thread = threading.Thread(target=self.executor.spin, daemon=True)
@@ -131,6 +137,10 @@ class Monitor:
             self.arena = {'ok': True, **load_arena()}
         except ValueError as exc:
             self.arena = {'ok': False, 'reason': str(exc)}
+        self.finder = (ObstacleFinder(self.arena['walls'], self.arena['bounds'])
+                       if self.arena['ok'] else None)
+        self.scans = {}
+        self.lidar_cache = (None, None)
         self.core = None
         self.rmf_link = None
         self.control_reason = ''
@@ -164,7 +174,7 @@ class Monitor:
         self.events_csv.flush()
 
         self.subscribers = [
-            DomainSubscriber(name, domain, self.on_message)
+            DomainSubscriber(name, domain, self.on_message, self.on_scan)
             for name, domain in self.domains.items()
         ]
 
@@ -221,6 +231,33 @@ class Monitor:
                 self.error_count += 1
                 return
             self.checker.update(name, report, time.monotonic(), time.time())
+
+    def on_scan(self, name, raw):
+        scan = parse_scan(name, raw)
+        with self.lock:
+            if scan is None:
+                self.error_count += 1
+            else:
+                self.scans[name] = (scan, time.monotonic())
+
+    def _lidar(self, mono, fresh):
+        """화면 표시용 라이다 결과. 명령 점검에는 쓰지 않는다."""
+        robots = {name: {'ok': False} for name in self.names}
+        live = {name: item for name, item in self.scans.items()
+                if mono - item[1] <= SCAN_STALE_S}
+        if self.finder is None or not live:
+            return {'robots': robots, 'obstacles': []}
+        key = tuple((name, seen) for name, (_scan, seen) in sorted(live.items()))
+        if self.lidar_cache[0] != key:  # 새 스캔이 왔을 때만 다시 계산
+            positions = {n: (r['x'], r['y']) for n, r in fresh.items() if has_position(r)}
+            for name, (scan, _seen) in live.items():
+                points = self.finder.classify(
+                    scan['points'], [p for n, p in positions.items() if n != name])
+                robots[name] = {'ok': True, 'simulated': scan['simulated'],
+                                'mismatch': mismatch(points), **points}
+            found = clusters({n: robots[n]['obstacle'] for n in live}, positions)
+            self.lidar_cache = (key, {'robots': robots, 'obstacles': found})
+        return self.lidar_cache[1]
 
     def tick(self):
         mono = time.monotonic()
@@ -376,6 +413,7 @@ class Monitor:
             'expected_text': ' -> '.join(hub(n) for n in result['baseline']),
             'robots': robots,
             'battery_alerts': battery_alerts(robots, self.config),
+            'lidar': self._lidar(mono, fresh),
             'events': events,
             'config': self.config,
             'demo': self.demo,

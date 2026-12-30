@@ -1,4 +1,4 @@
-"""모의 RMF 시험용: /fleet_states를 받아 각 로봇 도메인에 /formation/state를 발행한다."""
+"""모의 RMF 시험용: /fleet_states를 받아 각 로봇 도메인에 상태와 모의 라이다 점을 발행한다."""
 
 import argparse
 import json
@@ -9,8 +9,13 @@ import time
 from rclpy.context import Context
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.node import Node
+from rclpy.qos import qos_profile_sensor_data
 from rmf_fleet_msgs.msg import FleetState
 from std_msgs.msg import String
+
+from arena import load_arena
+from mock_scan import MockLidar, mock_obstacle
+from scan_points import scan_json
 
 PUBLISH_HZ = 5
 FLEET_STALE_S = 3.0
@@ -23,6 +28,8 @@ class MockStateBridge:
         self.names = list(names)
         self.start = time.monotonic()
         self.fleet = None
+        arena = load_arena()
+        self.lidar = MockLidar(arena['walls'], arena['bounds'])
 
         self.context = Context()
         self.context.init(args=[], domain_id=rmf_domain)
@@ -38,7 +45,8 @@ class MockStateBridge:
             ctx = Context()
             ctx.init(args=[], domain_id=domain)
             node = Node(f'{name}_formation_mock_state', context=ctx)
-            self.publishers[name] = (ctx, node, node.create_publisher(String, '/formation/state', 10))
+            self.publishers[name] = (ctx, node, node.create_publisher(String, '/formation/state', 10),
+                                     node.create_publisher(String, '/formation/scan', qos_profile_sensor_data))
 
     def _fleet(self, msg):
         if msg.name != 'waffle':
@@ -67,15 +75,18 @@ class MockStateBridge:
                 'y': round(xy[1], 4),
                 'yaw': round(xy[2], 4),
             }
-            _ctx, _node, pub = self.publishers[name]
+            _ctx, _node, pub, scan_pub = self.publishers[name]
             pub.publish(String(data=json.dumps(payload, ensure_ascii=False)))
+            others = [p[:2] for n, p in positions.items() if n != name]
+            points = self.lidar.points(*xy, others, mock_obstacle(now - self.start))
+            scan_pub.publish(String(data=scan_json(name, True, points)))
 
     def close(self):
         self.executor.shutdown()
         self.thread.join(timeout=2.0)
         self.node.destroy_node()
         self.context.try_shutdown()
-        for ctx, node, _pub in self.publishers.values():
+        for ctx, node, _pub, _scan in self.publishers.values():
             node.destroy_node()
             ctx.try_shutdown()
 

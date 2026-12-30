@@ -205,11 +205,23 @@
     width: 2px;
     background: #ff9aa5;
   }
-  #lower { margin-top: 10px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: 10px; align-items: stretch; }
+  #lower { margin-top: 10px; display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); gap: 10px; align-items: stretch; }
   .lower-panel { padding: 10px 12px; min-width: 0; }
   #map-panel, #events-panel { display: flex; flex-direction: column; min-height: 0; }
   #events-panel { height: var(--events-h, auto); }
   #map { width: 100%; height: auto; display: block; background: #0c1320; border-radius: 6px; }
+  .map-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
+  .map-head .section-title { margin: 0; }
+  .map-head label { font-size: 12px; }
+  #map-stop-msg { font-size: 13px; font-weight: 700; color: #ffe08a; }
+  #map-stop-msg.bad { color: #ff9aa5; }
+  .map-tools { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+  #lidar-line { font-size: 14px; font-weight: 700; margin-bottom: 6px; color: var(--muted); }
+  #lidar-line.clear { color: #7bf1a8; }
+  #lidar-line.found { color: #ff9f43; }
+  #lidar-warn { font-size: 12px; color: #ff9aa5; margin-bottom: 4px; }
+  #map-panel.big { position: fixed; inset: 0; z-index: 50; border-radius: 0; overflow: auto; }
+  #map-panel.big #map { flex: 1; min-height: 0; }
   #map-error { font-size: 13px; padding: 14px 4px; }
   #map-note div { font-size: 12px; margin-top: 3px; color: var(--muted); }
   #map-note div.bad { color: var(--fail); }
@@ -319,11 +331,22 @@
 
 <section id="lower">
   <div class="lower-panel panel" id="map-panel">
-    <div class="section-title">위에서 본 위치 지도 (m)</div>
+    <div class="map-head">
+      <div class="section-title">위에서 본 위치 지도 (m)</div>
+      <label><input id="lidar-on" type="checkbox" checked> 라이다</label>
+      <span id="lidar-sim" class="pill sim" hidden>모의 라이다</span>
+      <div class="map-tools">
+        <span id="map-stop-msg" role="status"></span>
+        <button id="map-stop" type="button" class="btn-danger" hidden>전체 정지</button>
+        <button id="map-big" type="button" class="btn-small">크게 보기</button>
+      </div>
+    </div>
+    <div id="lidar-line" role="status">라이다 수신 없음</div>
+    <div id="lidar-warn" hidden></div>
     <svg id="map" preserveAspectRatio="xMidYMid meet"></svg>
     <div id="map-error" class="muted" hidden></div>
     <div id="map-note"></div>
-    <div id="map-legend" class="muted" hidden>노란 띠 = 정면, 점선 = 주행 경로, 점선 네모 = 출발·배터리 교체 위치</div>
+    <div id="map-legend" class="muted" hidden>노란 띠 = 정면, 점선 = 주행 경로, 점선 네모 = 출발·배터리 교체 위치, 하늘색 점 = 벽, 회색 점 = 다른 로봇, 주황 점과 빨간 원 = 지도에 없는 장애물(표시만 하며 로봇을 멈추지 않음)</div>
   </div>
   <div class="lower-panel panel" id="events-panel">
     <div class="section-title">이벤트 (최신이 위)</div>
@@ -383,6 +406,13 @@ const eventsPanel = document.getElementById('events-panel');
 const map = document.getElementById('map');
 const mapError = document.getElementById('map-error');
 const mapNote = document.getElementById('map-note');
+const lidarOn = document.getElementById('lidar-on');
+const lidarSim = document.getElementById('lidar-sim');
+const lidarLine = document.getElementById('lidar-line');
+const lidarWarn = document.getElementById('lidar-warn');
+const mapStop = document.getElementById('map-stop');
+const mapStopMsg = document.getElementById('map-stop-msg');
+const mapBig = document.getElementById('map-big');
 const mapLegend = document.getElementById('map-legend');
 const eventsBody = document.getElementById('events-body');
 const statusNote = document.getElementById('status-note');
@@ -594,7 +624,7 @@ function renderCards(data) {
 }
 
 function syncLowerHeight() {
-  if (window.innerWidth < 900 || !arena || map.hidden) return;
+  if (window.innerWidth < 900 || !arena || map.hidden || mapPanel.classList.contains('big')) return;
   const h = Math.ceil(mapPanel.getBoundingClientRect().height);
   if (h > 0) eventsPanel.style.setProperty('--events-h', `${h}px`);
 }
@@ -663,6 +693,7 @@ function buildStaticMap() {
     }));
   });
   map.appendChild(layer);
+  map.appendChild(svgEl('g', { id: 'map-lidar' }));
   map.appendChild(svgEl('g', { id: 'map-robots' }));
   showMapOk();
 }
@@ -726,12 +757,87 @@ function drawRobot(layer, r, data, levels) {
   }, r.hub));
 }
 
+function drawPoints(layer, points, color, size) {
+  if (!points.length) return;
+  layer.appendChild(svgEl('path', {
+    d: points.map(([x, y]) => `M${x} ${-y}h0`).join(''),
+    stroke: color, 'stroke-width': size, 'stroke-linecap': 'round', fill: 'none',
+  }));
+}
+
+function renderLidar(lidar) {
+  const robots = Object.entries((lidar && lidar.robots) || {});
+  const live = robots.filter(([, r]) => r.ok);
+  const obstacles = live.length ? lidar.obstacles : [];
+  const layer = document.getElementById('map-lidar');
+  if (layer) {
+    clear(layer);
+    if (lidarOn.checked) {
+      const [xmin, ymin, xmax] = arena.bounds;
+      live.forEach(([, r]) => {
+        drawPoints(layer, r.wall, '#6fb7ff', 0.026);
+        drawPoints(layer, r.robot, '#b8c2d0', 0.026);
+        drawPoints(layer, r.obstacle, '#ff9f43', 0.045);
+      });
+      obstacles.forEach(o => {
+        const radius = o.r + 0.06;
+        layer.appendChild(svgEl('circle', {
+          cx: o.x, cy: -o.y, r: radius, fill: 'none', stroke: '#ff5c6c',
+          'stroke-width': 0.025, 'stroke-dasharray': '0.06 0.04',
+        }));
+        layer.appendChild(svgEl('text', {
+          x: Math.min(Math.max(o.x, xmin + 0.45), xmax - 0.45),
+          y: -o.y - radius - 0.05, fill: '#ff9aa5', 'font-size': 0.13,
+          'font-weight': 700, 'text-anchor': 'middle',
+        }, '장애물' + (o.distance_m === null ? '' : ` ${fmt(o.distance_m, 2)} m`)));
+      });
+    }
+  }
+  lidarSim.hidden = !live.some(([, r]) => r.simulated);
+  const missing = robots.filter(([, r]) => !r.ok).map(([name]) => hubOf(name));
+  let text = '라이다 수신 없음';
+  if (live.length) {
+    const near = obstacles[0];
+    text = near ? `장애물 ${obstacles.length}개` + (near.nearest
+      ? ` · 가장 가까운 것: ${hubOf(near.nearest)} 중심에서 ${fmt(near.distance_m, 2)} m` : '')
+      : '감지된 장애물 없음';
+    if (missing.length) text += ` · 라이다 수신 없음: ${missing.join(', ')}`;
+  }
+  lidarLine.textContent = text;
+  // 일부 라이다가 없으면 '없음'을 초록으로 보이지 않는다.
+  lidarLine.className = obstacles.length ? 'found' : (live.length && !missing.length ? 'clear' : '');
+  const wrong = live.filter(([, r]) => r.mismatch).map(([name]) => hubOf(name));
+  lidarWarn.hidden = !wrong.length;
+  lidarWarn.textContent = `${wrong.join(', ')}: 위치 추정이 틀렸을 수 있음 (벽과 라이다 점이 어긋남)`;
+}
+
+function setBigMap(on) {
+  if (on && moveDialog.open) return;
+  mapPanel.classList.toggle('big', on);
+  mapBig.textContent = on ? '닫기' : '크게 보기';
+  renderMapStop();
+  syncLowerHeight();
+}
+
+// 크게 보기가 관제 패널을 가리므로 정지 버튼과 상태를 지도에도 둔다.
+function renderMapStop() {
+  const c = controlState;
+  const show = mapPanel.classList.contains('big') && !!c && c.enabled === true;
+  mapStop.hidden = !show;
+  mapStop.disabled = ctlStopping;
+  const state = show && c.stop ? c.stop.state : '';
+  const failed = show && stopErrorSticky;
+  mapStopMsg.className = failed || state === 'unconfirmed' ? 'bad' : '';
+  mapStopMsg.textContent = failed ? ctlStopError.textContent : (state ? c.stop.message : '');
+}
+
 function renderMap(data) {
   if (!arena || arena.ok === false) {
     showMapError(arenaError);
     return;
   }
   showMapOk();
+  renderLidar(data.lidar);
   const layer = document.getElementById('map-robots');
   if (!layer) return;
   clear(layer);
@@ -964,6 +1070,7 @@ function renderControl(control) {
   if (control) controlState = control;
   const c = controlState;
   renderStopError();
+  renderMapStop();
   if (!c || c.enabled !== true) {
     renderControlOff(!connected && !c ? '서버 연결 끊김' : (c && c.reason));
     return;
@@ -1048,6 +1155,9 @@ async function ctlPost(kind, body, busyKey) {
 }
 
 ctlStop.addEventListener('click', () => ctlPost('stop', {}, 'stop'));
+mapStop.addEventListener('click', () => ctlPost('stop', {}, 'stop'));
+mapBig.addEventListener('click', () => setBigMap(!mapPanel.classList.contains('big')));
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape') setBigMap(false); });
 ctlRelease.addEventListener('click', () => {
   const stop = controlState && controlState.stop;
   if (connected && stop && stop.state === 'confirmed' && !ctlBusy) {
@@ -1090,6 +1200,7 @@ function showDisconnected() {
   clear(outLine);
   outLine.appendChild(el('span', 'muted', '이탈/교체/복귀 중: —'));
   clear(cards);
+  renderLidar(null);
   showMapError('모니터 서버와 연결이 끊겼습니다.');
   clear(eventsBody);
   statusNote.textContent = '서버 재연결을 기다리는 중입니다.';
@@ -1113,7 +1224,10 @@ async function loadArena() {
   showMapError(arenaError);
 }
 
+let refreshing = false;
 async function refresh() {
+  if (refreshing) return;
+  refreshing = true;
   try {
     const res = await fetch('/api/state', { cache: 'no-store', signal: AbortSignal.timeout(3000) });
     if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -1123,6 +1237,8 @@ async function refresh() {
   } catch (err) {
     connected = false;
     showDisconnected();
+  } finally {
+    refreshing = false;
   }
 }
 
@@ -1143,7 +1259,7 @@ window.addEventListener('resize', syncLowerHeight);
 loadArena();
 setInterval(() => { if (!arena) loadArena(); }, 3000);
 refresh();
-setInterval(refresh, 500);
+setInterval(refresh, 200);
 </script>
 </body>
 </html>
