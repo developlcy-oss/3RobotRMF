@@ -137,30 +137,37 @@ Ctrl+C를 여러 번 누르면 정리가 끊겨 Pi에 브링업이 남을 수 �
 ## 7. Isaac 시뮬레이션 (로봇 없이 같은 흐름 확인)
 
 `SIM=1`을 붙이면 Pi 대신 **Isaac Sim 6.2(Docker)의 arena_1216**에서 같은 스크립트가 돌아갑니다.
-구조는 실물과 같습니다. 로봇마다 ROS 도메인을 따로 쓰고, 각 도메인에서 `robot.launch.py`(`mode:=isaac`)가 `/odom`·`/tf`·`/cmd_vel`을 만들며,
+구조는 실물과 같습니다. 로봇마다 ROS 도메인을 따로 쓰고, 각 도메인에서 `waffle.launch.py`(팔·카메라 없는 시뮬 전용 Waffle Pi)가 `/odom`·`/tf`·`/cmd_vel`을 만들며,
 그 위에서 Nav2 한 세트와 RMF(도메인 31)가 실행됩니다.
 
 | 항목 | 시뮬레이션 값 |
 |---|---|
 | 로봇 | 기본 waffle1~3 (과제 PDF가 3대). `ROBOTS="waffle1 waffle2 waffle3 waffle4"`로 4대 |
 | 도메인 | waffle*N* = **70+N** (71, 72, 73, 74). 실물 59~62와 겹치지 않음. 이 PC 안에서만 통신 (`LOCALHOST`) |
-| 지도 | `maps/arena_1216_final.yaml` → 벽 19개 (`sim/arena_scene.py`가 지도 픽셀에서 생성). 바닥은 `textures/carpet.png` |
+| 지도 | `maps/arena_1216_final.yaml` → 벽 19개 (`sim/arena_scene.py`가 지도 픽셀에서 충돌체 생성). 보이는 벽판·3030 기둥·카펫·조명은 `sim/assets/` |
+| 로봇 모델 | `turtlebot3_manipulation_description/urdf/waffle_pi.urdf.xacro` → `sim/assets/waffle_pi.usdc` (실물 모델과 별도) |
 | 시간 | 시뮬레이션 시간 (`/clock`, `use_sim_time:=true`) |
 | 배터리 | **모의 값** `/battery_state` (`sensor_msgs/BatteryState`). 주행 중 0.3 %/s, 정지 0.03 %/s 감소, 자기 homeN 충전 위치(0.25 m 안)에 멈춰 있으면 2 %/s 충전 |
 
 Isaac·브링업·Nav2는 모두 PC 이미지 하나(`waffle-pc:lyrical` = Isaac Sim 6.2 + Isaac Lab + Lyrical 전체 + 이 저장소 로봇 패키지)에서 돕니다. 없으면 첫 실행 때 `sim/Dockerfile.pc`로 자동으로 만들어집니다 (`isaac-lab-base` 이미지가 필요).
 
-실행 (Isaac 창을 보려면 앞에 `ISAAC_GUI=1`):
+실행 (`waffle-mpx-lyrical/` 폴더에서. Isaac 창을 보려면 `ISAAC_GUI=1`, RViz를 끄려면 `NO_RVIZ=1`):
 
 ```bash
-SIM=1 bash "Script Bash/real_rmf.bash" config/arena.yaml
+ISAAC_GUI=1 NO_RVIZ=1 SIM=1 bash "Script Bash/real_rmf.bash" config/arena.yaml
 ```
+
+- 질문 두 번에 Enter. 처음 한 번은 셰이더 캐시를 만드느라 2~3분 걸리고 "응답 없음" 창이 뜰 수 있습니다 → **기다리기**. 캐시는 Docker 볼륨(`isaac-*-cache`)에 남아 다음부터 약 30초.
+- `관제가 멈췄습니다 ... [Enter = 다시 시작]`이 나오면 Enter (RMF 연결이 첫 시도에 걸릴 때가 있음).
+- `ISAAC_RECORD=<폴더>`: 위에서 본 화면을 프레임으로 저장 (영상용).
 
 READY가 나오면 다른 터미널에서 실물과 같은 명령으로 작업을 보냅니다 (`SIM=1`을 꼭 붙입니다):
 
 ```bash
-SIM=1 bash "Script Bash/real_task.bash" rotate cw
+SIM=1 bash "Script Bash/real_task.bash" rotate cw --graph config/arena.yaml
 ```
+
+READY 전에 보낸 명령은 거부되니 READY를 확인하고 보냅니다.
 
 배터리 잔량 강제 입력 (예: waffle2를 15 %로, 이탈·충전 시험용):
 
