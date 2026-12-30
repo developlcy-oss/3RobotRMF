@@ -1,15 +1,19 @@
 #!/usr/bin/env bash
 # The whole real-robot run in one terminal (control domain 31):
 #   Pi bringup over SSH (logs runs/bringup_<name>.log) -> Nav2 per robot, in Docker if this PC has the
-#   isaacRosDocker image (docker logs nav2_<name>), else on this PC (runs/nav2_<name>.log); NAV2_MODE=docker|native forces one
+#   PC image waffle-pc:lyrical (docker logs nav2_<name>), else on this PC (runs/nav2_<name>.log); NAV2_MODE=docker|native forces one
 #   -> RViz + relay (runs/real_view.log) -> read-only check of map pose and home error
 #      (set initial poses in RViz meanwhile) -> Enter allows motion: stop this PC's old control,
 #      start the core (runs/core.log) and fleet.py; its log stays on screen.
 # Isolated from teammates on domain 31: this PC only talks to itself and our Pis (rmf_real_env.bash).
 # Ctrl+C stops fleet.py (it cancels its Nav2 goals), then the core, Nav2 and the bringups.
 # Robots: ROBOT_TABLE / ROBOTS in rmf_real_env.bash. Usage: [ROBOTS="waffle2 waffle3"] real_rmf.bash [graph, default lab_arena.yaml]
+# SIM=1: the same run on Isaac Sim (sim/arena_scene.py + waffle.launch.py per robot, both in the
+# PC image waffle-pc:lyrical, sim/Dockerfile.pc) instead of the Pis; simulation time, domains 71.., this PC only. ISAAC_GUI=1 shows the Isaac window.
+# NO_RVIZ=1 skips RViz. ISAAC_RECORD=<folder> saves overview frames for a video (sim/arena_scene.py --record).
 set -eo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+repo="$(dirname "$here")"
 graph=${1:-lab_arena.yaml}
 source "$here/rmf_real_env.bash"
 if [[ ! -f $graph ]]; then
@@ -23,6 +27,9 @@ mkdir -p runs
 hosts=($HOSTS)
 modes=($BRINGUP)
 bringups=() bring_hosts=() nav2s=() native=()
+sim=false; [[ ${SIM:-} == 1 ]] && sim=true
+# Real Nav2 drops LOCALHOST to reach its Pi; simulated Nav2 keeps it so domains 71.. stay on this PC.
+$sim && nav2_env=() || nav2_env=(-u ROS_AUTOMATIC_DISCOVERY_RANGE)
 
 remote_bringup() {  # runs on the Pi: find its checkout and build, then bring the robot up
   cat <<EOF
@@ -39,6 +46,39 @@ nodes="[r]os2_control_node|[s]ingle_coin_d4_node|[r]obot_state_publisher|[r]eals
 pkill -INT -f "$launch"
 for _ in $(seq 20); do pgrep -f "$nodes" > /dev/null || break; sleep 0.5; done
 pkill -KILL -f "$launch|$nodes" 2> /dev/null; true'
+
+start_isaac() {  # the arena with every robot of this run, each on its own domain; waits for READY
+  local root=$(cd ../.. && pwd) gui=(--headless)
+  [[ ${ISAAC_GUI:-} == 1 ]] && gui=() && xhost +local: > /dev/null 2>&1
+  [[ -n ${ISAAC_RECORD:-} ]] && gui+=(--record "$(realpath -m "$ISAAC_RECORD")")  # absolute: the container starts in $root
+  docker rm -f isaac_arena > /dev/null 2>&1 || true
+  # --ipc host: Isaac (carb) names its /dev/shm files by the in-container PID, the same every run. Files left
+  # by a killed run (or another image's user) abort the next start. Clear them when no Isaac container runs.
+  if [[ -z $(docker ps -q --filter ancestor=waffle-pc:lyrical --filter ancestor=nvcr.io/nvidia/isaac-sim:6.2.0) ]]; then
+    docker run --rm --ipc host -u 0 --entrypoint bash waffle-pc:lyrical -c 'rm -f /dev/shm/carb-* /dev/shm/sem.carb*'
+  fi
+  # --ipc host: with LOCALHOST discovery only shared memory carries data between containers and this PC
+  # (UDPv4 in the container listed the topics but delivered nothing).
+  # No --rm: it once exited within seconds and --rm took the reason with it. The next run removes it.
+  # Named volumes keep the RTX shader caches (~450 MB) across runs; without them every start recompiled them
+  # for minutes ("not responding" window). The first run after creating the volumes is still slow.
+  docker run -d --name isaac_arena --gpus all --network host --ipc host \
+    -e ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST -e DISPLAY="${DISPLAY:-}" -v /tmp/.X11-unix:/tmp/.X11-unix \
+    -e AMENT_PREFIX_PATH=/opt/ros/lyrical -e PYTHONPATH=/opt/ros/lyrical/lib/python3.12/site-packages -e LD_LIBRARY_PATH=/opt/ros/lyrical/lib:/opt/ros/lyrical/lib/x86_64-linux-gnu \
+    -v isaac-kit-cache:/isaac-sim/kit/cache -v isaac-compute-cache:/root/.nv/ComputeCache \
+    -v isaac-ov-cache:/root/.cache/ov -v isaac-gl-cache:/root/.cache/nvidia/GLCache \
+    -v "$root:$root" -w "$root" --entrypoint /isaac-sim/python.sh waffle-pc:lyrical \
+    sim/arena_scene.py "${gui[@]}" --graph "$PWD/$graph" --names "${names[@]}" --domains "${domains[@]}" > /dev/null || return 1
+  nav2s+=(isaac_arena)
+  echo -n 'Isaac Sim 시작 중 (docker logs isaac_arena) '
+  for _ in $(seq 150); do
+    docker logs isaac_arena 2>&1 | grep -q '^READY' && { echo ' 준비됨'; return 0; }
+    [[ $(docker inspect -f '{{.State.Running}}' isaac_arena 2> /dev/null) == true ]] || break
+    echo -n .
+    sleep 2
+  done
+  echo ' 실패'; docker logs isaac_arena 2>&1 | grep -v -i warn | tail -15; return 1
+}
 
 stop_robots() {
   # Everything in parallel: one by one this took over a minute with no output and looked hung.
@@ -63,8 +103,9 @@ stop_robots() {
 }
 trap stop_robots EXIT
 
-# Nav2 runs in Docker when this PC has the Nav2 image (isaacRosDocker), otherwise on this PC (apt Nav2).
-NAV2_IMAGE=${NAV2_IMAGE:-$(docker inspect isaacRosDocker --format '{{.Image}}' 2> /dev/null || true)}
+# Nav2 runs in Docker when this PC has the PC image (waffle-pc:lyrical, sim/Dockerfile.pc), otherwise on this PC
+# (apt Nav2). The 12-18 real run used isaac_ros_image: NAV2_IMAGE=isaac_ros_image:latest goes back to it.
+NAV2_IMAGE=${NAV2_IMAGE:-$(docker image inspect waffle-pc:lyrical --format '{{.Id}}' 2> /dev/null || true)}
 if [[ -z ${NAV2_MODE:-} ]]; then
   if [[ -n $NAV2_IMAGE ]]; then NAV2_MODE=docker
   elif ros2 pkg prefix nav2_bringup > /dev/null 2>&1; then NAV2_MODE=native
@@ -76,6 +117,11 @@ fi
 echo "Nav2 실행 방식: $NAV2_MODE"
 read -r -p '로봇 브링업과 Nav2를 시작합니다. 팔이 움직일 수 있으니 주변을 비우세요. [Enter = 시작 / s = 이미 켜져 있음, 건너뜀] ' answer
 if [[ $answer != s ]]; then
+  if $sim; then
+    docker image inspect waffle-pc:lyrical > /dev/null 2>&1 \
+      || (cd ../.. && docker build -t waffle-pc:lyrical -f sim/Dockerfile.pc --build-context keys=/usr/share/keyrings .) || exit 1
+    start_isaac || exit 1
+  fi
   for i in "${!names[@]}"; do
     [[ ${modes[$i]} == auto ]] || continue
     if ! ssh -o BatchMode=yes -o ConnectTimeout=5 "${hosts[$i]}" true; then
@@ -90,6 +136,19 @@ if [[ $answer != s ]]; then
         > "runs/bringup_${names[$i]}.log" 2>&1 < /dev/null &
       bringups+=($!) bring_hosts+=("${hosts[$i]}")
       echo "${names[$i]}: ${hosts[$i]} 브링업 (도메인 ${domains[$i]}, 로그 runs/bringup_${names[$i]}.log)"
+    elif [[ ${modes[$i]} == sim ]]; then
+      # What the Pi runs, with mode:=isaac: ros2_control talks to Isaac over /isaac/* instead of the OpenCR.
+      docker rm -f "sim_bringup_${names[$i]}" > /dev/null 2>&1 || true
+      # The image holds a built copy of the robot packages; mount the repo's model and launch so edits apply without a rebuild.
+      share=/opt/waffle_ws/install/turtlebot3_manipulation_description/share/turtlebot3_manipulation_description
+      bring=/opt/waffle_ws/install/turtlebot3_manipulation_bringup/share/turtlebot3_manipulation_bringup
+      docker run -d --rm --name "sim_bringup_${names[$i]}" --network host --ipc host -e ROS_DOMAIN_ID="${domains[$i]}" \
+        -v "$repo/turtlebot3_manipulation_description/urdf:$share/urdf:ro" -v "$repo/turtlebot3_manipulation_description/meshes:$share/meshes:ro" \
+        -v "$repo/turtlebot3_manipulation_description/gazebo:$share/gazebo:ro" -v "$repo/turtlebot3_manipulation_bringup/launch:$bring/launch:ro" \
+        -e ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST --entrypoint bash waffle-pc:lyrical \
+        -c 'unset VIRTUAL_ENV && export PATH=/usr/bin:/bin && source /opt/ros/lyrical/setup.bash && source /opt/waffle_ws/install/setup.bash && exec ros2 launch turtlebot3_manipulation_bringup waffle.launch.py' > /dev/null
+      nav2s+=("sim_bringup_${names[$i]}")
+      echo "${names[$i]}: 시뮬레이션 브링업 (도메인 ${domains[$i]}, 로그 docker logs sim_bringup_${names[$i]})"
     else
       # Manual robots: the operator starts the bringup on the Pi (no SSH from this script).
       echo "${names[$i]}: 직접 브링업하세요. Pi(${hosts[$i]})에서 아래 한 줄 실행:"
@@ -110,7 +169,7 @@ if [[ $answer != s ]]; then
     exit 1
   fi
   # Same launch as turtlebot3_manipulation_bringup/navigation.launch.py, with the filtered parameters.
-  nav2_args="map:=$PWD/maps/arena_1216_final.yaml params_file:=$PWD/runs/nav2_scan_filtered.yaml use_sim_time:=false use_keepout_zones:=false use_speed_zones:=false"
+  nav2_args="map:=$PWD/maps/arena_1216_final.yaml params_file:=$PWD/runs/nav2_scan_filtered.yaml use_sim_time:=$sim use_keepout_zones:=false use_speed_zones:=false"
   start_nav2() {  # $1 = robot index
     local i=$1 n="nav2_${names[$1]}"
     if [[ $NAV2_MODE == docker ]]; then
@@ -118,24 +177,27 @@ if [[ $answer != s ]]; then
       # UDP only: Fast DDS shared memory does not cross the container boundary (maps never arrived).
       # Also reach the Pi by address: Wi-Fi multicast discovery is unreliable (Nav2 saw no /scan publisher).
       # Keep the default discovery range here; LOCALHOST in the container cut this PC off from Nav2's output.
-      docker run -d --rm --name "$n" --network host -e ROS_DOMAIN_ID="${domains[$i]}" -e FASTDDS_BUILTIN_TRANSPORTS=UDPv4 \
-        -e ROS_STATIC_PEERS="${peers[$i]}" -v "$PWD:$PWD:ro" --entrypoint bash "$NAV2_IMAGE" \
-        -c "source /opt/ros/lyrical/setup.bash && (python3 $PWD/scan_filter.py &) && exec ros2 launch nav2_bringup bringup_launch.py $nav2_args" > /dev/null
+      # Simulation: everything is on this PC, so LOCALHOST + shared memory (--ipc host), like the sim containers.
+      local dds=(-e FASTDDS_BUILTIN_TRANSPORTS=UDPv4 -e ROS_STATIC_PEERS="${peers[$i]}")
+      $sim && dds=(--ipc host -e ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST)
+      docker run -d --rm --name "$n" --network host -e ROS_DOMAIN_ID="${domains[$i]}" "${dds[@]}" \
+        -v "$PWD:$PWD:ro" --entrypoint bash "$NAV2_IMAGE" \
+        -c "unset VIRTUAL_ENV && export PATH=/usr/bin:/bin && source /opt/ros/lyrical/setup.bash && (python3 $PWD/scan_filter.py &) && exec ros2 launch nav2_bringup bringup_launch.py $nav2_args" > /dev/null
       [[ " ${nav2s[*]} " == *" $n "* ]] || nav2s+=("$n")
     else
       # Its own session so stop_robots can end Nav2 and the filter together.
-      setsid env -u ROS_AUTOMATIC_DISCOVERY_RANGE ROS_DOMAIN_ID="${domains[$i]}" ROS_STATIC_PEERS="${peers[$i]}" \
+      setsid env "${nav2_env[@]}" ROS_DOMAIN_ID="${domains[$i]}" ROS_STATIC_PEERS="${peers[$i]}" \
         bash -c "(python3 scan_filter.py &) && exec ros2 launch nav2_bringup bringup_launch.py $nav2_args" \
         > "runs/$n.log" 2>&1 < /dev/null &
       native[$i]=$!
     fi
   }
   node_active() {  # $1 = robot index, $2 = Nav2 node; true when that lifecycle node is active
-    local cmd="source /opt/ros/lyrical/setup.bash && timeout 5 ros2 lifecycle get /$2 2> /dev/null"
+    local cmd="unset VIRTUAL_ENV && export PATH=/usr/bin:/bin && source /opt/ros/lyrical/setup.bash && timeout 5 ros2 lifecycle get /$2 2> /dev/null"
     if [[ $NAV2_MODE == docker ]]; then
       docker exec -e ROS_DOMAIN_ID="${domains[$1]}" "nav2_${names[$1]}" bash -c "$cmd" 2> /dev/null | grep -q '^active'
     else
-      env -u ROS_AUTOMATIC_DISCOVERY_RANGE ROS_DOMAIN_ID="${domains[$1]}" ROS_STATIC_PEERS="${peers[$1]}" \
+      env "${nav2_env[@]}" ROS_DOMAIN_ID="${domains[$1]}" ROS_STATIC_PEERS="${peers[$1]}" \
         bash -c "$cmd" | grep -q '^active'
     fi
   }
@@ -171,7 +233,7 @@ viewing=false
 for pid in $(pgrep -u "$(id -u)" -f 'fleet_view\.py' || true); do
   tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | grep -qx "ROS_DOMAIN_ID=$ROS_DOMAIN_ID" && viewing=true
 done
-if ! $viewing; then
+if ! $viewing && [[ ${NO_RVIZ:-} != 1 ]]; then  # NO_RVIZ=1: no RViz (e.g. Isaac GUI only)
   # Its own session: RViz stays open after this script ends; closing RViz stops the relay.
   setsid bash "$here/real_view.bash" > runs/real_view.log 2>&1 < /dev/null &
   echo "RViz와 중계를 띄웁니다. 2D Pose Estimate 버튼은 왼쪽부터 waffle1, waffle2, waffle3, waffle4 (이번 실행: ${names[*]})"

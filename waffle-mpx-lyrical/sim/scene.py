@@ -92,12 +92,16 @@ def camera_reader(stage, base, stream, stop=None):
 
 def build():
     args.output.mkdir(parents=True, exist_ok=True)
+    # The importer rejects patterns that match nothing, so the arm entries only apply to models with an arm.
+    drives = {'wheel_.*':('velocity',0.,1.),'joint[1-4]':('position',20.,1.),'gripper_left_joint':('position',150.,5.)}
+    if ET.parse(args.urdf).find("joint[@name='joint1']") is None:
+        drives = {'wheel_.*':drives['wheel_.*']}
     robot_usd = URDFImporter(URDFImporterConfig(
         urdf_path=str(args.urdf.resolve()), usd_path=str(args.output.resolve()/'converted'),
         merge_fixed_joints=True, fix_base=False, run_asset_transformer=False,
-        joint_target_type={'wheel_.*':'velocity','joint[1-4]':'position','gripper_left_joint':'position'},
-        override_joint_stiffness={'wheel_.*':0.,'joint[1-4]':20.,'gripper_left_joint':150.},
-        override_joint_damping={'wheel_.*':1.,'joint[1-4]':1.,'gripper_left_joint':5.})).import_urdf()
+        joint_target_type={k:v[0] for k,v in drives.items()},
+        override_joint_stiffness={k:v[1] for k,v in drives.items()},
+        override_joint_damping={k:v[2] for k,v in drives.items()})).import_urdf()
     asset = args.output.resolve()/'waffle.usda'
     Sdf.Layer.FindOrOpen(robot_usd).Export(str(asset))
     print('Isaac Lab robot asset:',asset,flush=True)
@@ -126,7 +130,8 @@ def build():
         box.AddTranslateOp().Set(Gf.Vec3d(*xyz))
         box.AddScaleOp().Set(Gf.Vec3f(*size))
         UsdPhysics.CollisionAPI.Apply(box.GetPrim())
-    streams = ['color','depth','infra1','infra2'] if args.stereo else ['color','depth']
+    has_d435 = ET.parse(args.urdf).find("link[@name='camera_color_optical_frame']") is not None
+    streams = ['color','depth','infra1','infra2'] if args.stereo else ['color','depth'] if has_d435 else []
     dual = ET.parse(args.urdf).find("link[@name='pi_camera_optical_frame']") is not None
     wrist = next((p for p in prims if p.GetName() == 'link5' and p.HasAPI(UsdPhysics.RigidBodyAPI)), None)
     if dual and wrist is None:
@@ -135,10 +140,11 @@ def build():
                                 'link5' if dual else None) for s in streams}
     if dual:
         cameras['pi'] = camera_reader(stage, base, 'pi')
-    color_product,_,f = cameras['color']
-    aligned = rep.AnnotatorRegistry.get_annotator('distance_to_image_plane')
-    aligned.attach(color_product)
-    cameras['aligned_depth_to_color'] = (color_product,aligned,f)
+    if has_d435:  # waffle_pi.urdf.xacro has no cameras
+        color_product,_,f = cameras['color']
+        aligned = rep.AnnotatorRegistry.get_annotator('distance_to_image_plane')
+        aligned.attach(color_product)
+        cameras['aligned_depth_to_color'] = (color_product,aligned,f)
     stage.GetRootLayer().Export(str(args.output.resolve()/'scene.usda'))
     timeline = omni.timeline.get_timeline_interface()
     timeline.play()

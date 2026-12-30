@@ -1,0 +1,35 @@
+# The one PC image (amd64): Isaac Sim 6.2 + Isaac Lab (isaac-lab-base) + ROS 2 Lyrical (Nav2, ros2_control,
+# MoveIt, Open-RMF, rclpy for Isaac's Python) + this repository's robot packages in /opt/waffle_ws.
+# Replaces isaac-sim-lyrical, waffle-sim-ros, nav2-bench and the Nav2 use of isaac_ros_image.
+# Build (from waffle-mpx-lyrical/):
+#   docker build -t waffle-pc:lyrical -f sim/Dockerfile.pc --build-context keys=/usr/share/keyrings .
+FROM isaac-lab-base:latest
+USER root
+ENV DEBIAN_FRONTEND=noninteractive
+COPY --from=keys nvidia-isaac-ros.gpg ros2-archive-keyring.gpg /usr/share/keyrings/
+COPY sim/pc_ros_packages.txt /tmp/pc_ros_packages.txt
+RUN echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/nvidia-isaac-ros.gpg] https://isaac.download.nvidia.com/isaac-ros/ubuntu/main noble main' \
+      > /etc/apt/sources.list.d/nvidia-isaac-ros.list \
+ && echo 'deb [signed-by=/usr/share/keyrings/nvidia-isaac-ros.gpg] https://isaac.download.nvidia.com/isaac-ros/release-5.0 noble main' \
+      >> /etc/apt/sources.list.d/nvidia-isaac-ros.list \
+ && echo 'deb [signed-by=/usr/share/keyrings/ros2-archive-keyring.gpg] http://packages.ros.org/ros2/ubuntu noble main' \
+      > /etc/apt/sources.list.d/ros2.list \
+ && apt-get update && apt-get install -y --no-install-recommends build-essential python3-colcon-common-extensions \
+      $(grep -v '^#' /tmp/pc_ros_packages.txt) \
+ && rm -rf /var/lib/apt/lists/*
+# Nav2 parameter benchmark (~/dockerWorkspace/nav2_tuning, formerly the nav2-bench image) needs scipy.
+RUN apt-get update && apt-get install -y --no-install-recommends python3-scipy && rm -rf /var/lib/apt/lists/*
+# Isaac's own Python imports Lyrical message modules, which need empy and lark (system ROS uses /usr/bin/python3).
+RUN /isaac-sim/python.sh -m pip install --no-cache-dir empy==3.3.4 lark
+COPY vendor /opt/waffle_ws/src/vendor
+# bringup installs ../tools/teleop etc. (CMakeLists.txt)
+COPY tools /opt/waffle_ws/src/tools
+COPY turtlebot3_manipulation_description /opt/waffle_ws/src/turtlebot3_manipulation_description
+COPY turtlebot3_manipulation_hardware /opt/waffle_ws/src/turtlebot3_manipulation_hardware
+COPY turtlebot3_manipulation_bringup /opt/waffle_ws/src/turtlebot3_manipulation_bringup
+# ROS uses the system Python; isaac-lab-base sets VIRTUAL_ENV to its venv (no catkin_pkg there).
+RUN unset VIRTUAL_ENV && export PATH=/usr/bin:/bin && cd /opt/waffle_ws && . /opt/ros/lyrical/setup.sh \
+ && colcon build --packages-up-to turtlebot3_manipulation_bringup --cmake-args -DBUILD_TESTING=OFF \
+ && rm -rf build log
+# ROS commands in this image: unset VIRTUAL_ENV && export PATH=/usr/bin:/bin first (system Python), then source /opt/ros/lyrical/setup.bash.
+USER ubuntu
