@@ -175,7 +175,7 @@ class OrderCheckerTest(unittest.TestCase):
         self.assertEqual(self.checker.baseline, ['waffle1', 'waffle3'])
         kinds = [ev['kind'] for ev in self.checker.events]
         self.assertIn('이탈 시작', kinds)
-        self.assertIn('충전 대기 도착', kinds)
+        self.assertIn('교체 위치 도착', kinds)
 
 
     def test_leaving_wrong_order_stays_transition_then_fails_after_grace(self):
@@ -315,10 +315,13 @@ class OrderCheckerTest(unittest.TestCase):
         res = self.send('waffle3', 'FORMATION', 2, 'waffle1', None, None, None, None)
         self.assertEqual(res['verdict'], 'PASS')
         self.send('waffle2', 'CHARGING', 0, '', None, None, None, None)
-        self.assertEqual(self.checker.events[-1]['kind'], '충전 대기 도착')
-        self.assertIn('측정값 없음', self.checker.events[-1]['detail'])
+        self.assertEqual(self.checker.events[-1]['kind'], '교체 위치 도착')
+        self.assertEqual(self.checker.events[-1]['detail'],
+                         '배터리 교체 위치 도착 (배터리 측정값 없음)')
         self.send('waffle2', 'RETURNING', 0, '', None, None, None, None)
         self.assertEqual(self.checker.events[-1]['kind'], '복귀 시작')
+        self.assertEqual(self.checker.events[-1]['detail'],
+                         '배터리 교체 후 복귀 시작 (배터리 측정값 없음)')
         self.tick(0.2)
         res = self.send('waffle2', 'FORMATION', 3, 'waffle3', None, None, None, None)
         self.assertEqual(res['verdict'], 'PASS')

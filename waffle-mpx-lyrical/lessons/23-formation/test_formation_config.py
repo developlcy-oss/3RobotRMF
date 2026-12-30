@@ -16,7 +16,7 @@ def base_config():
         'target_gap_m': 0.8,
         'gap_tolerance_m': 0.1,
         'min_safe_distance_m': 0.5,
-        'leave_battery_pct': 40,
+        'leave_battery_pct': 30,
         'full_battery_pct': 95,
         'manual_return_min_pct': 50,
         'battery_empty_v': 10.5,

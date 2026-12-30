@@ -167,12 +167,12 @@ class OrderChecker:
                 self.transition_baselines.append(list(self.baseline))
 
         if state == 'CHARGING' and prev != 'CHARGING':
-            self._event('충전 대기 도착', name,
-                        f'충전 대기 도착 (배터리 {bat_text})',
+            self._event('교체 위치 도착', name,
+                        f'배터리 교체 위치 도착 (배터리 {bat_text})',
                         now, wall, battery, 0)
         if state == 'RETURNING' and prev != 'RETURNING':
             self._event('복귀 시작', name,
-                        f'충전 후 복귀 시작 (배터리 {bat_text})',
+                        f'배터리 교체 후 복귀 시작 (배터리 {bat_text})',
                         now, wall, battery, 0)
 
         if state == 'FORMATION' and name not in self.baseline:
