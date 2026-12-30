@@ -127,11 +127,11 @@ class CoreTest(unittest.TestCase):
 
     def test_battery_position_nav2_rmf_checks(self):
         self.ready_all(0)
-        self.report('waffle1', 0, battery=40.0)
+        self.report('waffle1', 0, battery=30.0)
         self.assertIs(self.check('waffle1', 0, 'battery')['ok'], False)
         ok, _ = self.core.move('waffle1', 'goal1', 0)
         self.assertFalse(ok)
-        self.report('waffle1', 0, battery=40.1)
+        self.report('waffle1', 0, battery=30.1)
         self.assertTrue(self.check('waffle1', 0, 'battery')['ok'])
         self.assertTrue(self.core.all_ready(0))
 

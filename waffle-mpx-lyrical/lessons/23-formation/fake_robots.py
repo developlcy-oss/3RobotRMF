@@ -129,7 +129,7 @@ class Simulation:
         arena = load_arena() if arena is None else arena
         self.path = RingPath(arena['ring'])
         self.target_gap_m = float(config.get('target_gap_m', 0.8))
-        self.leave_pct = float(config.get('leave_battery_pct', 40))
+        self.leave_pct = float(config.get('leave_battery_pct', 30))
 
         self.sim_t = 0.0
         self.joined = False

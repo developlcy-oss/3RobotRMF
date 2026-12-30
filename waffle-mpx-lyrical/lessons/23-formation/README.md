@@ -145,7 +145,7 @@ ros2 topic pub --once -w 1 /formation/set_state std_msgs/msg/String "{data: LEAV
 - 이탈/복귀 자동 명령과 간격 제어는 없다. 웹에도 배터리 교체 보내기와 복귀 버튼은 아직 없다.
 - 3대/4대가 동시에 모두 재시작하면 초기 순번으로 돌아간다.
 - 배터리 변환식(`battery_empty_v: 10.5`, `battery_full_v: 12.3`, `motor_cutoff_v: 11.0`)은 OpenCR `turtlebot3_ros2` 펌웨어 기준이다. 매니퓰레이터 펌웨어 동일성은 실물 미검증이다.
-- 설정값(`config/formation.yaml`)은 임시값이다. `leave_battery_pct: 40`은 30 %가 11.04 V라 배터리 교체 위치 도착 전 모터가 꺼질 수 있기 때문이다.
+- 설정값(`config/formation.yaml`)은 임시값이다. `leave_battery_pct: 30`(11.04 V)은 맵이 작아 교체 위치까지 가깝다는 팀 판단으로 정했다. 모터 차단 전압 11.0 V와 0.04 V 차이이므로 주행 중 전압이 얼마나 떨어지는지 실물에서 확인해야 한다.
 
 ## 라이다와 장애물 표시
 

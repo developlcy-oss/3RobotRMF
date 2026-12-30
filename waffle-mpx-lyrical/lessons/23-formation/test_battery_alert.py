@@ -21,11 +21,11 @@ def robot(hub, state='FORMATION', pct=80.0, fresh=True):
 
 class BatteryAlertsTest(unittest.TestCase):
     def test_leave_boundary(self):
-        self.assertEqual(battery_alerts({'waffle1': robot('1호기', pct=40.0)}, CONFIG), [{
+        self.assertEqual(battery_alerts({'waffle1': robot('1호기', pct=30.0)}, CONFIG), [{
             'level': 'low', 'name': '1호기',
-            'text': '1호기 40.0%: 이탈 기준 40% 이하인데 아직 편대에 있습니다',
+            'text': '1호기 30.0%: 이탈 기준 30% 이하인데 아직 편대에 있습니다',
         }])
-        self.assertEqual(battery_alerts({'waffle1': robot('1호기', pct=40.1)}, CONFIG), [])
+        self.assertEqual(battery_alerts({'waffle1': robot('1호기', pct=30.1)}, CONFIG), [])
 
     def test_cutoff_boundary(self):
         cutoff = (CONFIG['motor_cutoff_v'] - CONFIG['battery_empty_v']) / (
@@ -66,7 +66,7 @@ class BatteryAlertsTest(unittest.TestCase):
     def test_sort_order(self):
         robots = {
             'waffle1': robot('1호기', 'FORMATION', None),
-            'waffle2': robot('2호기', 'FORMATION', 35.0),
+            'waffle2': robot('2호기', 'FORMATION', 29.0),
             'waffle3': robot('3호기', 'LEAVING', 20.0),
             'waffle4': robot('4호기', 'CHARGING', 10.0),
         }

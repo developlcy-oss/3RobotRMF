@@ -32,7 +32,7 @@ def _dist(a, b):
 
 
 class ControlCore:
-    def __init__(self, names, homes, bounds, transport, simulated, leave_pct=40.0):
+    def __init__(self, names, homes, bounds, transport, simulated, leave_pct=30.0):
         self.lock = threading.RLock()
         self.names = list(names)
         self.transport = transport
