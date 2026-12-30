@@ -19,7 +19,7 @@
 sudo apt install ros-lyrical-nav2-msgs ros-lyrical-navigation2 ros-lyrical-nav2-bringup ros-lyrical-rviz2
 ```
 
-Nav2는 이 PC에 설치된 것을 씁니다. `isaacRosDocker` 컨테이너가 있는 PC는 자동으로 Docker에서 실행합니다.
+Nav2는 PC 이미지 `waffle-pc:lyrical`(`sim/Dockerfile.pc`)이 있으면 Docker에서, 없으면 이 PC에 설치된 것을 씁니다. 2026-12-18 실물 성공 때의 이미지로 돌리려면 `NAV2_IMAGE=isaac_ros_image:latest`를 붙입니다.
 
 **각 로봇 Pi**: 이 저장소가 `~/git/waffle-mpx-lyrical` 또는 `~/waffle_mpx/src`에 있고 `colcon build`가 끝나 있어야 합니다
 (Pi에서 평소 브링업이 되는 상태면 됩니다).
@@ -133,3 +133,45 @@ Ctrl+C를 여러 번 누르면 정리가 끊겨 Pi에 브링업이 남을 수 �
 - 로봇에 달린 팔·카메라 마운트가 라이다에 5~10 cm로 찍혀서, Nav2는 12 cm 안쪽 점을 지운 `/scan_filtered`를 씁니다
   ([scan_filter.py](../lessons/19-open-rmf/scan_filter.py)). 저장소의 `nav2.yaml`과 Pi 설정은 바꾸지 않습니다.
 - 경로 그래프 좌표(`lab_arena.yaml`)는 지도에서 읽은 값입니다. 현장에서 RViz **Publish Point**로 실측해 고치면 더 정확합니다.
+
+## 7. Isaac 시뮬레이션 (로봇 없이 같은 흐름 확인)
+
+`SIM=1`을 붙이면 Pi 대신 **Isaac Sim 6.2(Docker)의 arena_1216**에서 같은 스크립트가 돌아갑니다.
+구조는 실물과 같습니다. 로봇마다 ROS 도메인을 따로 쓰고, 각 도메인에서 `robot.launch.py`(`mode:=isaac`)가 `/odom`·`/tf`·`/cmd_vel`을 만들며,
+그 위에서 Nav2 한 세트와 RMF(도메인 31)가 실행됩니다.
+
+| 항목 | 시뮬레이션 값 |
+|---|---|
+| 로봇 | 기본 waffle1~3 (과제 PDF가 3대). `ROBOTS="waffle1 waffle2 waffle3 waffle4"`로 4대 |
+| 도메인 | waffle*N* = **70+N** (71, 72, 73, 74). 실물 59~62와 겹치지 않음. 이 PC 안에서만 통신 (`LOCALHOST`) |
+| 지도 | `maps/arena_1216_final.yaml` → 벽 19개 (`sim/arena_scene.py`가 지도 픽셀에서 생성). 바닥은 `textures/carpet.png` |
+| 시간 | 시뮬레이션 시간 (`/clock`, `use_sim_time:=true`) |
+| 배터리 | **모의 값** `/battery_state` (`sensor_msgs/BatteryState`). 주행 중 0.3 %/s, 정지 0.03 %/s 감소, 자기 homeN 충전 위치(0.25 m 안)에 멈춰 있으면 2 %/s 충전 |
+
+Isaac·브링업·Nav2는 모두 PC 이미지 하나(`waffle-pc:lyrical` = Isaac Sim 6.2 + Isaac Lab + Lyrical 전체 + 이 저장소 로봇 패키지)에서 돕니다. 없으면 첫 실행 때 `sim/Dockerfile.pc`로 자동으로 만들어집니다 (`isaac-lab-base` 이미지가 필요).
+
+실행 (Isaac 창을 보려면 앞에 `ISAAC_GUI=1`):
+
+```bash
+SIM=1 bash "Script Bash/real_rmf.bash" config/arena.yaml
+```
+
+READY가 나오면 다른 터미널에서 실물과 같은 명령으로 작업을 보냅니다 (`SIM=1`을 꼭 붙입니다):
+
+```bash
+SIM=1 bash "Script Bash/real_task.bash" rotate cw
+```
+
+배터리 잔량 강제 입력 (예: waffle2를 15 %로, 이탈·충전 시험용):
+
+```bash
+ROS_DOMAIN_ID=72 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST ros2 topic pub -1 /battery_set std_msgs/msg/Float32 '{data: 15.0}'
+```
+
+```bash
+ROS_DOMAIN_ID=72 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST ros2 topic echo /battery_state --field percentage
+```
+
+참고:
+- Isaac 로그는 `docker logs isaac_arena`, 시뮬레이션 브링업 로그는 `lessons/19-open-rmf/runs/bringup_<이름>.log`에 남습니다.
+- 시뮬레이션 라이다는 로봇 자기 몸을 처음부터 빼고 계산합니다. `scan_filter.py`는 실물과 똑같이 거치지만 지우는 점은 없습니다.

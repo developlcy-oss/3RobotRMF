@@ -4,6 +4,7 @@ import numpy as np
 import omni.physx
 from pxr import Gf
 import rclpy
+import rclpy.executors
 from builtin_interfaces.msg import Time
 from rclpy.qos import qos_profile_sensor_data
 from rosgraph_msgs.msg import Clock
@@ -11,11 +12,16 @@ from sensor_msgs.msg import CameraInfo, Image, JointState, LaserScan
 
 
 class RosIO:
-    def __init__(self, body, cameras, scan_transform, robot_path='/World/Robot'):
+    def __init__(self, body, cameras, scan_transform, robot_path='/World/Robot', domain=None):
         self.body, self.cameras, self.scan_transform = body, cameras, scan_transform
         self.robot_path = robot_path.rstrip('/')+'/'
-        rclpy.init()
-        self.node = rclpy.create_node('isaac_waffle')
+        # domain: one robot per ROS domain in a multi-robot scene, like one Pi per robot on the real fleet.
+        self.context = rclpy.Context() if domain is not None else None
+        rclpy.init(context=self.context, **({'domain_id': domain} if domain is not None else {}))
+        self.node = rclpy.create_node('isaac_waffle', context=self.context)
+        self.executor = rclpy.executors.SingleThreadedExecutor(context=self.context) if self.context else None
+        if self.executor:
+            self.executor.add_node(self.node)
         self.clock = self.node.create_publisher(Clock,'/clock',10)
         self.feedback = self.node.create_publisher(JointState,'/isaac/joint_states',10)
         self.scan = self.node.create_publisher(LaserScan,'/scan',qos_profile_sensor_data)
@@ -111,9 +117,14 @@ class RosIO:
         stamp = Time(sec=sec,nanosec=nsec)
         self.clock.publish(Clock(clock=stamp))
         for _ in range(2):
-            rclpy.spin_once(self.node,timeout_sec=0.)
-        if now-self.last_drive > .5:
+            if self.executor:
+                self.executor.spin_once(timeout_sec=0.)
+            else:
+                rclpy.spin_once(self.node,timeout_sec=0.)
+        # Stop once per timeout: writing targets every frame forces a physics sync (0.2 s per frame).
+        if now-self.last_drive > .5 and self.last_drive != -math.inf:
             self.body.set_dof_velocity_targets([0.,0.],dof_indices=self.wheels)
+            self.last_drive = -math.inf
         positions = np.array(self.body.get_dof_positions().numpy()[0],dtype=float)
         raw = positions[self.wheel_ids]
         if self.wheel_raw is None:
@@ -136,4 +147,4 @@ class RosIO:
 
     def close(self):
         self.node.destroy_node()
-        rclpy.try_shutdown()
+        rclpy.try_shutdown(context=self.context)
