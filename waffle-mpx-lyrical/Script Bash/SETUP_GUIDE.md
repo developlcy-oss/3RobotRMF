@@ -101,7 +101,7 @@ base=https://isaac.download.nvidia.com/isaac-ros && key=/usr/share/keyrings/nvid
 sudo apt install -y ros-lyrical-ros-base ros-lyrical-rmw-fastrtps-cpp ros-lyrical-ros2launch ros-lyrical-rmf-traffic-ros2 ros-lyrical-rmf-task-ros2 ros-lyrical-rmf-fleet-adapter ros-lyrical-rmf-fleet-adapter-python ros-lyrical-rmf-fleet-msgs ros-lyrical-rmf-task-msgs ros-lyrical-rmf-traffic-msgs ros-lyrical-rmf-building-map-msgs ros-lyrical-nav2-msgs ros-lyrical-navigation2 ros-lyrical-nav2-bringup ros-lyrical-tf2-ros-py ros-lyrical-tf2-ros ros-lyrical-rviz2 python3-numpy python3-yaml python3-pil python3-tk fonts-dejavu-core fonts-noto-cjk
 ```
 
-- **Nav2를 Docker로 돌리는 PC**(`isaacRosDocker` 컨테이너가 있는 PC)는 Nav2 본체가 없어도 되지만,
+- **Nav2를 Docker로 돌리는 PC**(`waffle-pc:lyrical` 이미지가 있는 PC)는 Nav2 본체가 없어도 되지만,
   **`ros-lyrical-nav2-msgs`는 반드시 필요**합니다 (관제가 Nav2에 목표를 보낼 때 씀).
 - Docker가 없으면 스크립트가 자동으로 이 PC의 Nav2를 씁니다. 따로 설정할 것은 없습니다.
 
@@ -126,7 +126,7 @@ grep -n "source .*setup.bash\|ROS_DOMAIN_ID\|ROS_AUTOMATIC_DISCOVERY_RANGE\|ROS_
 2) /opt/ros/lyrical 존재 여부, apt-cache policy ros-lyrical-ros-base ros-lyrical-rmf-fleet-adapter-python ros-lyrical-nav2-msgs
 3) python3 로 rmf_adapter, nav2_msgs.action, rmf_building_map_msgs import 가능 여부 (/opt/ros/lyrical/setup.bash source 후)
 4) ~/.bashrc 에서 다른 ROS 배포판을 source 하는 줄
-5) docker 와 isaacRosDocker 컨테이너 유무 (docker inspect isaacRosDocker)
+5) docker 와 waffle-pc:lyrical 이미지 유무 (docker image inspect waffle-pc:lyrical)
 빠진 것이 있으면 SETUP_GUIDE.md 2-1, 2-2 의 명령 중 필요한 것만 골라서 알려 줘.
 ```
 

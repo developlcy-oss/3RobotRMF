@@ -45,4 +45,20 @@ https://github.com/ROBOTIS-GIT/open_manipulator/blob/foxy-devel/open_manipulator
     <color rgba="1.0 1.0 1.0 1.0"/>
   </material>
 
+  <material name="caster_steel">
+    <color rgba="0.82 0.85 0.88 1.0"/>
+  </material>
+
+  <material name="lds_housing">
+    <color rgba="0.18 0.19 0.21 1.0"/>
+  </material>
+
+  <material name="lds_window">
+    <color rgba="0.08 0.11 0.16 1.0"/>
+  </material>
+
+  <material name="omx_black">
+    <color rgba="0.20 0.20 0.22 1.0"/>
+  </material>
+
 </robot>

@@ -8,12 +8,16 @@ import argparse
 import math
 from pathlib import Path
 import time
+import os
 
 from geometry_msgs.msg import PoseWithCovarianceStamped
 import rclpy
 from rclpy.context import Context
 from rclpy.node import Node
+from rclpy.parameter import Parameter
 import yaml
+
+SIM_TIME = [Parameter('use_sim_time', value=True)] if os.environ.get('USE_SIM_TIME') == '1' else []
 
 
 def main():
@@ -33,7 +37,7 @@ def main():
         x, y = homes['home' + name[-1]]
         context = Context()
         context.init(args=[], domain_id=domain)
-        node = Node(f'{name}_initial_pose', context=context)
+        node = Node(f'{name}_initial_pose', context=context, parameter_overrides=SIM_TIME)
         pub = node.create_publisher(PoseWithCovarianceStamped, '/initialpose', 10)
         msg = PoseWithCovarianceStamped()
         msg.header.frame_id = 'map'

@@ -25,9 +25,9 @@ fi
 python3 -c 'import nav2_msgs.action' 2> /dev/null && ok 'nav2_msgs (관제가 Nav2에 목표를 보낼 때 사용)' \
   || need 'nav2_msgs' 'sudo apt install ros-lyrical-nav2-msgs'
 
-image=${NAV2_IMAGE:-$(docker inspect isaacRosDocker --format '{{.Image}}' 2> /dev/null || true)}
+image=${NAV2_IMAGE:-$(docker image inspect waffle-pc:lyrical --format '{{.Id}}' 2> /dev/null || true)}
 if [[ -n $image ]]; then
-  ok 'Nav2: Docker 이미지 (isaacRosDocker) 사용'
+  ok 'Nav2: Docker 이미지 (waffle-pc:lyrical) 사용'
 elif ros2 pkg prefix nav2_bringup > /dev/null 2>&1; then
   ok 'Nav2: 이 PC에 설치된 Nav2 사용'
 else

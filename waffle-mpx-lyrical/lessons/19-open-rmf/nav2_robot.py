@@ -3,6 +3,7 @@
 import math
 import threading
 import time
+import os
 
 from action_msgs.msg import GoalStatus, GoalStatusArray
 from nav2_msgs.action import NavigateToPose
@@ -11,9 +12,12 @@ from rclpy.action import ActionClient
 from rclpy.context import Context
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.node import Node
+from rclpy.parameter import Parameter
 from rclpy.qos import qos_profile_action_status_default
 from rclpy.time import Time
 from tf2_ros import Buffer, TransformException, TransformListener
+
+SIM_TIME = [Parameter('use_sim_time', value=True)] if os.environ.get('USE_SIM_TIME') == '1' else []
 
 
 class Nav2Robot:
@@ -23,7 +27,8 @@ class Nav2Robot:
         self.domain = domain
         self.context = Context()
         self.context.init(args=[], domain_id=domain)
-        self.node = Node(f'{name}_rmf_bridge', context=self.context)
+        # USE_SIM_TIME=1 (Isaac): TF ages and goal stamps are in simulation time, as Nav2 uses.
+        self.node = Node(f'{name}_rmf_bridge', context=self.context, parameter_overrides=SIM_TIME)
         self.buffer = Buffer(node=self.node)
         self.listener = TransformListener(self.buffer, self.node)
         self.client = ActionClient(self.node, NavigateToPose, '/navigate_to_pose')
